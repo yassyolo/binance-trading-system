@@ -19,9 +19,6 @@ export function PlaceholderPage({ title, description }: PlaceholderPageProps) {
           </div>
 
           <h2 className="mt-8 text-lg font-medium">{title} module</h2>
-          <p className="mt-2 max-w-xl text-sm leading-6 text-[var(--color-text-secondary)]">
-            The application shell and navigation are ready. This module will be implemented in the next feature packages.
-          </p>
         </section>
       </main>
     </>

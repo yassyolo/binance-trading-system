@@ -128,9 +128,7 @@ public sealed class HistoricalDataIngestionWorker(
 	{
 		ArgumentException.ThrowIfNullOrWhiteSpace(value);
 
-		if (value.Length < 2 
-			|| !int.TryParse(value[..^1], out var amount) 
-			|| amount <= 0)
+		if (value.Length < 2 || !int.TryParse(value[..^1], out var amount) || amount <= 0)
 			throw new ArgumentException($"Invalid interval '{value}'.", nameof(value));
 
 		return value[^1] switch

@@ -15,7 +15,7 @@ public sealed class Bot8011BacktestEngine
         Bot8011BacktestOptions options,
         IReadOnlyList<MarketCandle> sourceCandles,
         IReadOnlyList<HistoricalBotSignal> sourceSignals,
-        CancellationToken cancellationToken = default)
+        CancellationToken ct = default)
     {
         Validate(initialBalance, options, sourceCandles);
         
@@ -35,7 +35,7 @@ public sealed class Bot8011BacktestEngine
 
         foreach (var candle in candles)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            ct.ThrowIfCancellationRequested();
 
             if (pending is not null)
             {

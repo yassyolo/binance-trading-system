@@ -18,12 +18,12 @@ public sealed class Bot8011KlineSubscriber(
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var settings = options.Value;
         var channel = RedisChannel.Literal(RedisChannels.Kline(settings.TrailingInterval, settings.Symbol));
 
-        while (!stoppingToken.IsCancellationRequested)
+        while (!ct.IsCancellationRequested)
         {
             var subscriber = redis.GetSubscriber();
             var subscribed = false;
@@ -32,19 +32,19 @@ public sealed class Bot8011KlineSubscriber(
             {
                 await subscriber.SubscribeAsync(channel, async (_, message) =>
                 {
-                    if (!message.HasValue || stoppingToken.IsCancellationRequested)
+                    if (!message.HasValue || ct.IsCancellationRequested)
                         return;
 
-                    await ProcessSafelyAsync(message.ToString(), stoppingToken);
+                    await ProcessSafelyAsync(message.ToString(), ct);
                 });
 
                 subscribed = true;
                 
                 logger.LogInformation("BOT8011 subscribed to trailing-price channel {Channel}", channel);
                 
-                await Task.Delay(Timeout.InfiniteTimeSpan, stoppingToken);
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
             }
@@ -71,7 +71,7 @@ public sealed class Bot8011KlineSubscriber(
                 }
             }
 
-            await DelayBeforeRetryAsync(stoppingToken);
+            await DelayBeforeRetryAsync(ct);
         }
 
         logger.LogInformation("BOT8011 kline subscriber stopped. Channel = {Channel}", channel);

@@ -1,15 +1,10 @@
 import { Clock3, Copy, FlaskConical } from 'lucide-react'
-
 import { Card } from '@/components/ui/Card'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { utcDate } from '@/features/backtests/backtest-formatters'
 import type { JobAcceptedDto } from '@/types/backtesting'
 
-export function AcceptedJobPanel({
-  job,
-}: {
-  job: JobAcceptedDto
-}) {
+export function AcceptedJobPanel({job,}: {job: JobAcceptedDto}) {
   async function copyId() {
     await navigator.clipboard.writeText(job.jobId)
   }
@@ -26,23 +21,15 @@ export function AcceptedJobPanel({
             <h3 className="text-sm font-semibold">
               Backtest accepted
             </h3>
-            <StatusBadge
-              label={job.status}
-              tone="info"
-            />
+            <StatusBadge label={job.status} tone="info"/>
           </div>
 
           <p className="mt-2 text-xs leading-5 text-[var(--color-text-secondary)]">
-            The Dashboard API returned HTTP 202. TradingSystem.Jobs.Worker will claim the durable job and persist the resulting run.
+            Job was accepted succesfully and will claim the durable job and persist the resulting run.
           </p>
 
           <div className="mt-4 flex items-center gap-6 text-xs text-[var(--color-text-muted)]">
-            <button
-              type="button"
-              onClick={() => void copyId()}
-              className="inline-flex items-center gap-2 font-mono transition hover:text-[var(--color-text-primary)]"
-              title="Copy job id"
-            >
+            <button type="button" onClick={() => void copyId()} className="inline-flex items-center gap-2 font-mono transition hover:text-[var(--color-text-primary)]" title="Copy job id">
               <Copy size={13} />
               {job.jobId}
             </button>
@@ -54,7 +41,7 @@ export function AcceptedJobPanel({
           </div>
 
           <div className="mt-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-4 py-3 text-[11px] leading-5 text-[var(--color-text-muted)]">
-            Live job percentage/stage is not exposed by the current Dashboard API yet. The runs table below polls every 5 seconds and will show the persisted run as soon as it is available.
+            The runs table below polls every 5 seconds and will show the persisted run as soon as it is available.
           </div>
         </div>
       </div>

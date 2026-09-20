@@ -5,7 +5,8 @@ namespace StrategyService.Bots.Bot8011;
 public sealed class Bot8011TrailingPriceCache(IClock clock)
 {
     readonly object gate = new();
-    decimal? price;DateTime at;
+    decimal? price;
+    DateTime at;
     
     public void Set(decimal x)
     {

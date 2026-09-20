@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8015.Configuration;
 using TradingSystem.Application.Locking;
+using TradingSystem.Application.Orders;
 using TradingSystem.Application.Positions.Contracts;
 using TradingSystem.Application.Time;
 using TradingSystem.Binance.Orders;
@@ -12,12 +13,12 @@ namespace StrategyService.Bots.Bot8015
     public sealed class Bot8015PositionEvents(
         IOptions<Bot8015Options> options,
         IPositionStore positionStore,
-        IPositionLockProvider locks,
+        IPositionLockProvider positionLocks,
         Bot8015Stop3OrderService stop3,
         SafeBinanceOrderService safe,
         IClock clock,
         ITradingPipelineRecorder history) 
-        : TradingSystem.Application.Orders.IBotOrderEventHandler
+        : IBotOrderEventHandler
     {
         readonly Bot8015Options _options = options.Value;
 
@@ -25,60 +26,61 @@ namespace StrategyService.Bots.Bot8015
 
         public async Task HandleTpFilledAsync(string id, decimal qty, CancellationToken ct)
         {
-            await using var @lock = await locks.TryAcquireAsync(BotName, id, TimeSpan.FromSeconds(30), ct);
-            if (@lock is null) return;
+            await using var positionLock = await positionLocks.TryAcquireAsync(BotName, id, TimeSpan.FromSeconds(30), ct);
+            if (positionLock is null) 
+                return;
             
-            var p = await positionStore.GetAsync(BotName, id, ct);
-            if (p is null || p.Closed || p.TpExecuted) 
+            var position = await positionStore.GetAsync(BotName, id, ct);
+            if (position is null || position.Closed || position.TpExecuted) 
                 return;
            
             var now = clock.UtcNow;      
-            p.MarkTpFilled(qty, now);
+            position.MarkTpFilled(qty, now);
             
-            if (p.RemainingQuantity <= 0)
+            if (position.RemainingQuantity <= 0)
             {
-                p.MarkClosed("TP_FULL_EXIT", now);
-                await positionStore.SaveAsync(p, ct);
+                position.MarkClosed("TP_FULL_EXIT", now);
+                await positionStore.SaveAsync(position, ct);
                 return;
             }
             
-            p.Stop3Pending = true;     
-            p.Status = PositionStatus.Stop3Pending;
+            position.Stop3Pending = true;     
+            position.Status = PositionStatus.Stop3Pending;
             
-            await positionStore.SaveAsync(p, ct);
+            await positionStore.SaveAsync(position, ct);
            
             try
             {
-                var x = await stop3.CreateInitialAsync(p, p.RemainingQuantity, ct);
+                var x = await stop3.CreateInitialAsync(position, position.RemainingQuantity, ct);
                 
-                p.Stop3ClientId = x.ClientAlgoId;
-                p.Stop3OrderId = x.AlgoOrderId;
-                p.Stop3Initial = p.Stop3Current = p.Stop3Previous = x.TriggerPrice;
-                p.Stop3Status = x.Status;
-                p.Stop3Created = true;
-                p.Stop3Pending = false;
-                p.Status = PositionStatus.Stop3Active;
+                position.Stop3ClientId = x.ClientAlgoId;
+                position.Stop3OrderId = x.AlgoOrderId;
+                position.Stop3Initial = position.Stop3Current = position.Stop3Previous = x.TriggerPrice;
+                position.Stop3Status = x.Status;
+                position.Stop3Created = true;
+                position.Stop3Pending = false;
+                position.Status = PositionStatus.Stop3Active;
                 
-                await positionStore.SaveAsync(p, ct);
+                await positionStore.SaveAsync(position, ct);
                 
-                if (!string.IsNullOrWhiteSpace(p.SlOrderId))
+                if (!string.IsNullOrWhiteSpace(position.SlOrderId))
                 {
-                    await safe.SafeCancelAlgoAsync(p.Symbol, p.SlOrderId, p.SlClientId, ct);
+                    await safe.SafeCancelAlgoAsync(position.Symbol, position.SlOrderId, position.SlClientId, ct);
                     
-                    p.SlStatus = "CANCELED";
+                    position.SlStatus = "CANCELED";
                    
-                    await positionStore.SaveAsync(p, ct);
+                    await positionStore.SaveAsync(position, ct);
                 }
             }
             catch
             {
-                p.Stop3Pending = true;
-                p.Stop3Created = false;
-                p.ProtectiveActive = true;
-                await positionStore.SaveAsync(p, ct);
+                position.Stop3Pending = true;
+                position.Stop3Created = false;
+                position.ProtectiveActive = true;
+                await positionStore.SaveAsync(position, ct);
                 throw;
             }
-            await history.RecordPositionEventAsync(new(p.ShortId, p.BotName, "TakeProfitFilled", "Filled", now, p.TpPrice, qty), ct);
+            await history.RecordPositionEventAsync(new(position.ShortId, position.BotName, "TakeProfitFilled", "Filled", now, position.TpPrice, qty), ct);
         }
 
         public Task HandleTpTerminalAsync(string id, string status, CancellationToken ct) 
@@ -92,7 +94,7 @@ namespace StrategyService.Bots.Bot8015
 
         async Task Close(string id, string reason, CancellationToken ct)
         {
-            await using var @lock = await locks.TryAcquireAsync(BotName, id, TimeSpan.FromSeconds(30), ct);  
+            await using var @lock = await positionLocks.TryAcquireAsync(BotName, id, TimeSpan.FromSeconds(30), ct);  
             if (@lock is null) 
                 return;
             

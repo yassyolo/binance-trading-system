@@ -99,7 +99,7 @@ export function BotCommandPanel({ botName }: BotCommandPanelProps) {
           <div>
             <h3 className="text-sm font-semibold">Runtime commands</h3>
             <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
-              Commands are queued by Dashboard API and processed asynchronously by StrategyService.
+              Commands are queued and processed asynchronously in the backend.
             </p>
           </div>
 

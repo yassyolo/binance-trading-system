@@ -34,96 +34,39 @@ public static class RequestValidation
         Throw(errors);
     }
 
-    public static void Validate(
-        BotCommandRequest request)
+    public static void Validate(BotCommandRequest request)
     {
         var errors = NewErrors();
 
-        Required(
-            errors,
-            nameof(request.Reason),
-            request.Reason,
-            500);
+        Required(errors, nameof(request.Reason), request.Reason, 500);
 
-        var dangerous =
-            request.Command is BotCommandType.EmergencyStop
-                or BotCommandType.ClosePosition
-                or BotCommandType.CancelTakeProfit
-                or BotCommandType.RecreateTakeProfit;
-
+        var dangerous = request.Command is BotCommandType.EmergencyStop or BotCommandType.ClosePosition or BotCommandType.CancelTakeProfit or BotCommandType.RecreateTakeProfit;
         if (dangerous && !request.Confirmed)
-        {
-            Add(
-                errors,
-                nameof(request.Confirmed),
-                "Confirmation is required for this command.");
-        }
+            Add(errors, nameof(request.Confirmed), "Confirmation is required for this command.");
 
-        var positionCommand =
-            request.Command is BotCommandType.ClosePosition
-                or BotCommandType.CancelTakeProfit
-                or BotCommandType.RecreateTakeProfit;
-
-        if (positionCommand &&
-            string.IsNullOrWhiteSpace(request.PositionId))
-        {
-            Add(
-                errors,
-                nameof(request.PositionId),
-                "PositionId is required for a position command.");
-        }
+        var positionCommand = request.Command is BotCommandType.ClosePosition or BotCommandType.CancelTakeProfit or BotCommandType.RecreateTakeProfit;
+        if (positionCommand && string.IsNullOrWhiteSpace(request.PositionId))
+            Add(errors, nameof(request.PositionId), "PositionId is required for a position command.");
 
         Throw(errors);
     }
 
-    public static void Validate(
-        BacktestRequest request)
+    public static void Validate(BacktestRequest request)
     {
         var errors = NewErrors();
 
         Bot(errors, request.BotName);
         Symbol(errors, request.Symbol);
         Period(errors, request.FromUtc, request.ToUtc);
-
-        Positive(
-            errors,
-            nameof(request.InitialBalance),
-            request.InitialBalance);
-
-        Range(
-            errors,
-            nameof(request.CommissionPercent),
-            request.CommissionPercent,
-            0,
-            10);
-
-        Range(
-            errors,
-            nameof(request.SlippagePercent),
-            request.SlippagePercent,
-            0,
-            10);
-
-        Required(
-            errors,
-            nameof(request.SignalSource),
-            request.SignalSource,
-            64);
+        Positive(errors, nameof(request.InitialBalance), request.InitialBalance);
+        Range(errors, nameof(request.CommissionPercent), request.CommissionPercent, 0, 10);
+        Range(errors, nameof(request.SlippagePercent), request.SlippagePercent, 0, 10);
+        Required(errors, nameof(request.SignalSource), request.SignalSource, 64);
 
         if (request.Parameters is null)
-        {
-            Add(
-                errors,
-                nameof(request.Parameters),
-                "Parameters are required.");
-        }
+            Add(errors, nameof(request.Parameters), "Parameters are required.");
         else if (request.Parameters.Count > 100)
-        {
-            Add(
-                errors,
-                nameof(request.Parameters),
-                "No more than 100 parameters are allowed.");
-        }
+            Add(errors, nameof(request.Parameters), "No more than 100 parameters are allowed.");
 
         Throw(errors);
     }

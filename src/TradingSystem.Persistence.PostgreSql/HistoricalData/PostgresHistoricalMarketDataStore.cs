@@ -73,16 +73,14 @@ public sealed class PostgresHistoricalMarketDataStore(
         await using var connection = await factory.OpenAsync(ct);   
         await using var transaction = await connection.BeginTransactionAsync(ct); 
         
-        await connection.ExecuteAsync(
-            new CommandDefinition("delete from trading_dashboard.historical_data_gaps " +
+        await connection.ExecuteAsync(new CommandDefinition("delete from trading_dashboard.historical_data_gaps " +
             "where symbol = @symbol and interval = @interval",
             new { symbol, interval }, 
             transaction, 
             cancellationToken: ct)); 
         
         if (gaps.Count > 0) 
-            await connection.ExecuteAsync(
-                new CommandDefinition("insert into trading_dashboard.historical_data_gaps" +
+            await connection.ExecuteAsync(new CommandDefinition("insert into trading_dashboard.historical_data_gaps" +
                 "(symbol, " +
                 "interval, " +
                 "gap_from_utc, " +

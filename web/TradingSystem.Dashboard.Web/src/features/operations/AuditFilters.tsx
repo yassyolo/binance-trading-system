@@ -8,6 +8,8 @@ import type { AuditQuery } from '@/types/operations'
 interface AuditFiltersProps {
   onApply: (query: AuditQuery) => void
   take: number
+  actors: string[]
+  actions: string[]
 }
 
 function defaultDates() {
@@ -21,23 +23,18 @@ function defaultDates() {
   }
 }
 
-export function AuditFilters({
-  onApply,
-  take,
-}: AuditFiltersProps) {
+export function AuditFilters({onApply, take, actors,actions}: AuditFiltersProps) {
   const dates = defaultDates()
 
   const [actor, setActor] = useState('')
   const [action, setAction] = useState('')
-  const [fromDate, setFromDate] =
-    useState(dates.from)
-  const [toDate, setToDate] =
-    useState(dates.to)
+  const [fromDate, setFromDate] = useState(dates.from)
+  const [toDate, setToDate] = useState(dates.to)
 
   function apply() {
     onApply({
-      actor: actor.trim() || undefined,
-      action: action.trim() || undefined,
+      actor: actor || undefined,
+      action: action || undefined,
       fromUtc: toUtc(fromDate),
       toUtc: toUtc(toDate),
       skip: 0,
@@ -66,27 +63,35 @@ export function AuditFilters({
         Audit filters
       </div>
 
-      <div className="flex items-end gap-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Field label="Actor">
-          <input
+          <select
             className={inputClass}
             value={actor}
-            onChange={(event) =>
-              setActor(event.target.value)
-            }
-            placeholder="operator"
-          />
+            onChange={(event) => setActor(event.target.value)}
+          >
+            <option value="">All actors</option>
+            {actors.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
         </Field>
 
         <Field label="Action">
-          <input
+          <select
             className={inputClass}
             value={action}
-            onChange={(event) =>
-              setAction(event.target.value)
-            }
-            placeholder="UpdateConfiguration"
-          />
+            onChange={(event) => setAction(event.target.value)}
+          >
+            <option value="">All actions</option>
+            {actions.map((value) => (
+              <option key={value} value={value}>
+                {value}
+              </option>
+            ))}
+          </select>
         </Field>
 
         <Field label="From">
@@ -94,9 +99,7 @@ export function AuditFilters({
             className={inputClass}
             type="datetime-local"
             value={fromDate}
-            onChange={(event) =>
-              setFromDate(event.target.value)
-            }
+            onChange={(event) => setFromDate(event.target.value)}
           />
         </Field>
 
@@ -105,14 +108,13 @@ export function AuditFilters({
             className={inputClass}
             type="datetime-local"
             value={toDate}
-            onChange={(event) =>
-              setToDate(event.target.value)
-            }
+            onChange={(event) => setToDate(event.target.value)}
           />
         </Field>
 
-        <div className="ml-auto flex gap-2">
+        <div className="flex items-end gap-2 sm:col-span-2 lg:col-span-1">
           <Button
+            className="min-w-0 flex-1"
             size="sm"
             leftIcon={<RotateCcw size={14} />}
             onClick={reset}
@@ -121,6 +123,7 @@ export function AuditFilters({
           </Button>
 
           <Button
+            className="min-w-0 flex-1"
             size="sm"
             variant="primary"
             leftIcon={<Search size={14} />}
@@ -135,7 +138,7 @@ export function AuditFilters({
 }
 
 const inputClass =
-  'h-9 min-w-[160px] rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-xs text-[var(--color-text-primary)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[#454954]'
+  'h-9 w-full min-w-0 rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-xs text-[var(--color-text-primary)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[#454954]'
 
 function Field({
   label,
@@ -145,7 +148,7 @@ function Field({
   children: ReactNode
 }) {
   return (
-    <label>
+    <label className="min-w-0">
       <span className="mb-2 block text-[11px] text-[var(--color-text-secondary)]">
         {label}
       </span>

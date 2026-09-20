@@ -14,7 +14,7 @@ namespace StrategyService.Services;
 public sealed class TradingSignalHandler(
     TradingEngine engine,
     TradingStrategyRegistry strategyRegistry,
-    ITradingPipelineRecorder tradingHstory,
+    ITradingPipelineRecorder tradingHistory,
     ITradingEnvironmentProvider environment,
     IBotRuntimeConfigurationProvider configurations,
     ITradingSignalContextAccessor signalContext,
@@ -103,7 +103,7 @@ public sealed class TradingSignalHandler(
             var metadata = signal.Metadata.ToDictionary(x => x.Key, x => (object?)x.Value, StringComparer.OrdinalIgnoreCase);
             metadata["receivedAtUtc"] = DateTime.UtcNow;
            
-            await tradingHstory.RecordSignalAsync(new SignalHistoryRecord(
+            await tradingHistory.RecordSignalAsync(new SignalHistoryRecord(
                 SignalId: signal.SignalId,
                 BotName: signal.BotName,
                 StrategyVersion: strategyVersion,
@@ -125,7 +125,7 @@ public sealed class TradingSignalHandler(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "Signal tradingHstory could not be recorded. SignalId = {SignalId}", signal.SignalId);
+            logger.LogError(ex, "Signal tradingHistory could not be recorded. SignalId = {SignalId}", signal.SignalId);
         }
     }
 
@@ -139,7 +139,7 @@ public sealed class TradingSignalHandler(
     {
         try
         {
-            await tradingHstory.RecordDecisionAsync(new DecisionHistoryRecord(
+            await tradingHistory.RecordDecisionAsync(new DecisionHistoryRecord(
                 SignalId: signal.SignalId,
                 BotName: signal.BotName,
                 StrategyVersion: strategyVersion,

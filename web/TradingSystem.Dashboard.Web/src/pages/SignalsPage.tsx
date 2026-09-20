@@ -1,5 +1,4 @@
 import { RefreshCcw } from 'lucide-react'
-
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
@@ -10,12 +9,8 @@ import { PageSection } from '@/components/ui/PageSection'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { HistoryFilters } from '@/features/history/HistoryFilters'
 import { HistoryPagination } from '@/features/history/HistoryPagination'
-import {
-  decimal,
-  decisionTone,
-  sideTone,
-  utcDate,
-} from '@/features/history/history-formatters'
+import { decimal, decisionTone, sideTone, utcDate } from '@/features/history/history-formatters'
+import { signalSourceDescription } from '@/features/bots/bot-options'
 import { useSignals } from '@/features/history/history.queries'
 import { useHistoryFilterState } from '@/features/history/useHistoryFilterState'
 import type { SignalRowDto } from '@/types/trading-history'
@@ -59,7 +54,7 @@ const columns: DataTableColumn<SignalRowDto>[] = [
     header: 'Source',
     render: (row) => (
       <div>
-        <p>{row.source}</p>
+        <p title={signalSourceDescription(row.source)}>{row.source}</p>
         <p className="mt-1 text-xs text-[var(--color-text-muted)]">{row.environment}</p>
       </div>
     ),
@@ -69,7 +64,7 @@ const columns: DataTableColumn<SignalRowDto>[] = [
     header: 'Decision',
     render: (row) => (
       <div className="max-w-[270px]">
-        <StatusBadge label={row.decision ?? 'Pending'} tone={decisionTone(row.decision)} />
+        <StatusBadge label={row.decision ?? 'No decision'} tone={decisionTone(row.decision)} />
         {row.blockReason && (
           <p className="mt-2 truncate text-xs text-[var(--color-text-muted)]" title={row.blockReason}>
             {row.blockReason}
@@ -95,10 +90,7 @@ export function SignalsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Signals"
-        description="Signal history, strategy decisions and block reasons."
-      />
+      <PageHeader title="Signals" description="Signal history, strategy decisions and block reasons."/>
 
       <main className="space-y-6 p-8">
         <HistoryFilters
@@ -109,9 +101,7 @@ export function SignalsPage() {
           onReset={filters.reset}
         />
 
-        <PageSection
-          title="Signal history"
-          description="Newest signals are returned first."
+        <PageSection title="Signal history"
           actions={
             <Button
               size="sm"

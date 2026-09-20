@@ -1,12 +1,22 @@
 import { useMemo, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import {Play, RotateCcw, SlidersHorizontal } from 'lucide-react'
+import { Play, RotateCcw, SlidersHorizontal } from 'lucide-react'
+
 import { ApiError } from '@/api/api-error'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ErrorState } from '@/components/ui/ErrorState'
+import { BotSelect } from '@/features/bots/BotSelect'
+import {
+  optimizationBots,
+  optimizationRangePresets,
+  signalSourceOptions,
+} from '@/features/bots/bot-options'
 import { RangeEditor, type RangeRow } from '@/features/optimization/RangeEditor'
-import { combinationsForRange, localInputValue } from '@/features/optimization/optimization-formatters'
+import {
+  combinationsForRange,
+  localInputValue,
+} from '@/features/optimization/optimization-formatters'
 import { useCreateOptimization } from '@/features/optimization/optimization.queries'
 import type { JobAcceptedDto, OptimizationRangeDto } from '@/types/optimization'
 
@@ -25,21 +35,22 @@ function initialDates() {
   }
 }
 
-function defaultRanges(): RangeRow[] {
-  return [
-    {
-      id: crypto.randomUUID(),
-      name: 'ProfitDistance',
-      from: '100',
-      to: '300',
-      step: '100',
-    },
-  ]
+function defaultRanges(botName: string): RangeRow[] {
+  const first = optimizationRangePresets(botName)[0]
+
+  return first
+    ? [{
+        id: crypto.randomUUID(),
+        name: first.name,
+        from: first.from,
+        to: first.to,
+        step: first.step,
+      }]
+    : []
 }
 
-export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps) {
+export function CreateOptimizationForm({ onAccepted }: CreateOptimizationFormProps) {
   const dates = initialDates()
-
   const [botName, setBotName] = useState('BOT8012')
   const [symbol, setSymbol] = useState('BTCUSDC')
   const [fromDate, setFromDate] = useState(dates.from)
@@ -51,8 +62,9 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
   const [trainBars, setTrainBars] = useState('1000')
   const [testBars, setTestBars] = useState('250')
   const [stepBars, setStepBars] = useState('250')
-  const [ranges, setRanges] = useState<RangeRow[]>(defaultRanges)
+  const [ranges, setRanges] = useState<RangeRow[]>(() => defaultRanges('BOT8012'))
 
+  const presets = optimizationRangePresets(botName)
   const mutation = useCreateOptimization()
   const error = mutation.error instanceof ApiError ? mutation.error : null
 
@@ -71,6 +83,11 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
     }, 1)
   }, [ranges])
 
+  function changeBot(value: string) {
+    setBotName(value)
+    setRanges(defaultRanges(value))
+  }
+
   function reset() {
     const resetDates = initialDates()
 
@@ -85,13 +102,11 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
     setTrainBars('1000')
     setTestBars('250')
     setStepBars('250')
-    setRanges(defaultRanges())
+    setRanges(defaultRanges('BOT8012'))
     mutation.reset()
   }
 
-  function submit(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     const fromUtc = new Date(fromDate)
@@ -105,13 +120,12 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
       return
     }
 
-    const rangeDtos: OptimizationRangeDto[] =
-      ranges.map((range) => ({
-        name: range.name.trim(),
-        from: Number(range.from),
-        to: Number(range.to),
-        step: Number(range.step),
-      }))
+    const rangeDtos: OptimizationRangeDto[] = ranges.map((range) => ({
+      name: range.name.trim(),
+      from: Number(range.from),
+      to: Number(range.to),
+      step: Number(range.step),
+    }))
 
     mutation.mutate(
       {
@@ -124,27 +138,16 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
         ranges: rangeDtos,
         topResults: Number(topResults),
         walkForward,
-        trainBars: walkForward
-          ? Number(trainBars)
-          : null,
-        testBars: walkForward
-          ? Number(testBars)
-          : null,
-        stepBars: walkForward
-          ? Number(stepBars)
-          : null,
+        trainBars: walkForward ? Number(trainBars) : null,
+        testBars: walkForward ? Number(testBars) : null,
+        stepBars: walkForward ? Number(stepBars) : null,
       },
-      {
-        onSuccess: onAccepted,
-      },
+      { onSuccess: onAccepted },
     )
   }
 
   return (
-    <form
-      onSubmit={submit}
-      className="space-y-5"
-    >
+    <form onSubmit={submit} className="space-y-5">
       {error && (
         <ErrorState
           title="Optimization request failed"
@@ -153,21 +156,18 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
       )}
 
       <Card className="p-6">
-        <div className="flex items-start justify-between gap-6">
+        <div className="flex flex-wrap items-start justify-between gap-6">
           <div>
             <div className="flex items-center gap-2">
               <SlidersHorizontal
                 size={17}
                 className="text-[var(--color-text-secondary)]"
               />
-              <h3 className="text-sm font-semibold">
-                New optimization
-              </h3>
+              <h3 className="text-sm font-semibold">New optimization</h3>
             </div>
 
             <p className="mt-2 max-w-3xl text-xs leading-5 text-[var(--color-text-muted)]">
-              Each parameter combination is evaluated by the background optimization worker.
-              Trial results are persisted individually and can be inspected after the run is created.
+              Choose standard parameter optimization or walk-forward validation. Both use the same candidate ranges, but walk-forward evaluates selected parameters on sequential out-of-sample windows.
             </p>
           </div>
 
@@ -181,78 +181,60 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-4 gap-4">
+        <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Bot">
-            <select
+            <BotSelect
               className={inputClass}
               value={botName}
-              onChange={(event) =>
-                setBotName(event.target.value)
-              }
-            >
-              {[
-                'BOT8011',
-                'BOT8012',
-                'BOT8013',
-                'BOT8014',
-                'BOT8015',
-                'BOT8016',
-              ].map((bot) => (
-                <option key={bot} value={bot}>
-                  {bot}
-                </option>
-              ))}
-            </select>
+              allowedBots={optimizationBots}
+              onChange={changeBot}
+            />
           </Field>
 
           <Field label="Symbol">
             <input
               className={inputClass}
               value={symbol}
-              onChange={(event) =>
-                setSymbol(event.target.value)
-              }
+              onChange={(event) => setSymbol(event.target.value)}
               required
             />
           </Field>
 
           <Field label="Signal source">
-            <input
+            <select
               className={inputClass}
               value={signalSource}
-              onChange={(event) =>
-                setSignalSource(event.target.value)
-              }
+              onChange={(event) => setSignalSource(event.target.value)}
               required
-            />
+            >
+              {signalSourceOptions.map((source) => (
+                <option key={source} value={source}>
+                  {source}
+                </option>
+              ))}
+            </select>
           </Field>
 
-          <Field label="Initial balance">
+          <Field label="Initial balance (USDC)">
             <input
               className={inputClass}
               type="number"
               min="0.01"
               step="any"
               value={initialBalance}
-              onChange={(event) =>
-                setInitialBalance(
-                  event.target.value,
-                )
-              }
+              onChange={(event) => setInitialBalance(event.target.value)}
               required
             />
           </Field>
         </div>
 
-        <div className="mt-4 grid grid-cols-4 gap-4">
+        <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="From">
             <input
               className={inputClass}
               type="datetime-local"
               value={fromDate}
-              onChange={(event) =>
-                setFromDate(event.target.value)
-              }
+              onChange={(event) => setFromDate(event.target.value)}
               required
             />
           </Field>
@@ -262,9 +244,7 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
               className={inputClass}
               type="datetime-local"
               value={toDate}
-              onChange={(event) =>
-                setToDate(event.target.value)
-              }
+              onChange={(event) => setToDate(event.target.value)}
               required
             />
           </Field>
@@ -275,59 +255,66 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
               type="number"
               min="1"
               value={topResults}
-              onChange={(event) =>
-                setTopResults(event.target.value)
-              }
+              onChange={(event) => setTopResults(event.target.value)}
               required
             />
           </Field>
-
-          <div />
         </div>
 
         <div className="mt-7 border-t border-[var(--color-border)] pt-6">
           <RangeEditor
             rows={ranges}
+            presets={presets}
             onChange={setRanges}
           />
         </div>
 
         <div className="mt-7 border-t border-[var(--color-border)] pt-6">
-          <label className="flex cursor-pointer items-start gap-3">
-            <input
-              type="checkbox"
-              checked={walkForward}
-              onChange={(event) =>
-                setWalkForward(
-                  event.target.checked,
-                )
-              }
-              className="mt-0.5 size-4 accent-white"
-            />
+          <p className="mb-3 text-xs font-medium text-[var(--color-text-secondary)]">
+            Evaluation mode
+          </p>
 
-            <div>
-              <p className="text-sm font-medium">
-                Walk-forward validation
+          <div className="grid gap-3 md:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => setWalkForward(false)}
+              className={`rounded-xl border p-4 text-left transition ${
+                !walkForward
+                  ? 'border-[var(--color-info)] bg-[rgba(96,165,250,0.08)]'
+                  : 'border-[var(--color-border)] bg-[var(--color-app)]'
+              }`}
+            >
+              <p className="text-sm font-semibold">Parameter optimization</p>
+              <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
+                Evaluate every parameter combination on the selected historical period and rank the best trials.
               </p>
-              <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-                Evaluate selected parameters across sequential train/test windows.
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setWalkForward(true)}
+              className={`rounded-xl border p-4 text-left transition ${
+                walkForward
+                  ? 'border-[var(--color-info)] bg-[rgba(96,165,250,0.08)]'
+                  : 'border-[var(--color-border)] bg-[var(--color-app)]'
+              }`}
+            >
+              <p className="text-sm font-semibold">Walk-forward</p>
+              <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
+                Optimize on train windows and validate the selected parameters on later unseen test windows.
               </p>
-            </div>
-          </label>
+            </button>
+          </div>
 
           {walkForward && (
-            <div className="mt-5 grid max-w-3xl grid-cols-3 gap-4">
+            <div className="mt-4 grid gap-4 md:grid-cols-3">
               <Field label="Train bars">
                 <input
                   className={inputClass}
                   type="number"
                   min="1"
                   value={trainBars}
-                  onChange={(event) =>
-                    setTrainBars(
-                      event.target.value,
-                    )
-                  }
+                  onChange={(event) => setTrainBars(event.target.value)}
                   required
                 />
               </Field>
@@ -338,11 +325,7 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
                   type="number"
                   min="1"
                   value={testBars}
-                  onChange={(event) =>
-                    setTestBars(
-                      event.target.value,
-                    )
-                  }
+                  onChange={(event) => setTestBars(event.target.value)}
                   required
                 />
               </Field>
@@ -353,11 +336,7 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
                   type="number"
                   min="1"
                   value={stepBars}
-                  onChange={(event) =>
-                    setStepBars(
-                      event.target.value,
-                    )
-                  }
+                  onChange={(event) => setStepBars(event.target.value)}
                   required
                 />
               </Field>
@@ -365,7 +344,8 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
           )}
         </div>
 
-        <div className="mt-7 flex justify-end gap-2">
+
+        <div className="mt-7 flex flex-wrap justify-end gap-2">
           <Button
             leftIcon={<RotateCcw size={15} />}
             onClick={reset}
@@ -378,15 +358,9 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
             type="submit"
             variant="primary"
             leftIcon={<Play size={15} />}
-            disabled={
-              mutation.isPending ||
-              combinationCount <= 0 ||
-              ranges.length === 0
-            }
+            disabled={mutation.isPending || combinationCount === 0}
           >
-            {mutation.isPending
-              ? 'Queueing…'
-              : 'Start optimization'}
+            {mutation.isPending ? 'Queueing…' : walkForward ? 'Run walk-forward' : 'Run optimization'}
           </Button>
         </div>
       </Card>
@@ -397,13 +371,7 @@ export function CreateOptimizationForm({onAccepted}: CreateOptimizationFormProps
 const inputClass =
   'h-10 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-sm text-[var(--color-text-primary)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[#454954]'
 
-function Field({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) {
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label>
       <span className="mb-2 block text-xs font-medium text-[var(--color-text-secondary)]">

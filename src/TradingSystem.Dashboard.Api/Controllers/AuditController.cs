@@ -12,6 +12,17 @@ public sealed class AuditController(
     IDashboardQueryStore queryStore)
     : DashboardControllerBase
 {
+
+    [HttpGet("filter-options")]
+    [Authorize(Policy = "Operator")]
+    [EnableRateLimiting("read")]
+    public async Task<IActionResult> GetFilterOptionsAsync(CancellationToken ct)
+    {
+        var result = await queryStore.GetAuditFilterOptionsAsync(ct);
+
+        return Ok(result);
+    }
+
     [HttpGet]
     [Authorize(Policy = "Operator")]
     [EnableRateLimiting("read")]

@@ -1,5 +1,4 @@
 import { RefreshCcw } from 'lucide-react'
-
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
@@ -10,14 +9,8 @@ import { PageSection } from '@/components/ui/PageSection'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { HistoryFilters } from '@/features/history/HistoryFilters'
 import { HistoryPagination } from '@/features/history/HistoryPagination'
-import {
-  decimal,
-  money,
-  pnlClass,
-  positionStatusTone,
-  sideTone,
-  utcDate,
-} from '@/features/history/history-formatters'
+import { decimal, money, pnlClass, positionStatusTone, sideTone, utcDate } from '@/features/history/history-formatters'
+import { marketPrice } from '@/lib/formatters'
 import { usePositions } from '@/features/history/history.queries'
 import { useHistoryFilterState } from '@/features/history/useHistoryFilterState'
 import type { PositionRowDto } from '@/types/trading-history'
@@ -60,19 +53,19 @@ const columns: DataTableColumn<PositionRowDto>[] = [
     key: 'entry',
     header: 'Entry',
     align: 'right',
-    render: (row) => decimal(row.entryPrice, 4),
+    render: (row) => marketPrice(row.entryPrice, row.symbol, 4),
   },
   {
     key: 'tp',
     header: 'Take Profit',
     align: 'right',
-    render: (row) => decimal(row.takeProfitPrice, 4),
+    render: (row) => marketPrice(row.takeProfitPrice, row.symbol, 4),
   },
   {
     key: 'current',
     header: 'Current',
     align: 'right',
-    render: (row) => decimal(row.currentPrice, 4),
+    render: (row) => marketPrice(row.currentPrice, row.symbol, 4),
   },
   {
     key: 'unrealized',
@@ -99,10 +92,7 @@ export function PositionsPage() {
 
   return (
     <>
-      <PageHeader
-        title="Positions"
-        description="Current and historical exposure across trading bots."
-      />
+      <PageHeader title="Positions" description="Current and historical exposure across trading bots."/>
 
       <main className="space-y-6 p-8">
         <HistoryFilters
@@ -113,9 +103,7 @@ export function PositionsPage() {
           onReset={filters.reset}
         />
 
-        <PageSection
-          title="Position history"
-          description="Filter by bot, symbol or persisted lifecycle status."
+        <PageSection title="Position history"
           actions={
             <Button
               size="sm"

@@ -1,45 +1,28 @@
 import { RefreshCcw } from 'lucide-react'
-
 import { Button } from '@/components/ui/Button'
-import {
-  DataTable,
-  type DataTableColumn,
-} from '@/components/ui/DataTable'
+import { DataTable,  type DataTableColumn } from '@/components/ui/DataTable'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-
-import {
-  decimal,
-  money,
-  pnlClass,
-  sideTone,
-  utcDate,
-} from '@/features/paper/paper-formatters'
+import { decimal,  marketPrice, money, pnlClass, sideTone, utcDate } from '@/features/paper/paper-formatters'
 import { usePaperTrades } from '@/features/paper/paper.queries'
 import type { PaperTradingPositionDto } from '@/types/paper-trading'
 
-function sideLabel(
-  side: PaperTradingPositionDto['side'],
-) {
+function sideLabel(side: PaperTradingPositionDto['side'],) {
   if (side === 1) return 'Long'
   if (side === 2) return 'Short'
   return String(side)
 }
 
-const columns:
-  DataTableColumn<PaperTradingPositionDto>[] =
+const columns: DataTableColumn<PaperTradingPositionDto>[] =
   [
     {
       key: 'position',
       header: 'Position',
       render: (position) => (
         <div className="max-w-[180px]">
-          <p
-            className="truncate font-mono text-xs text-[var(--color-text-primary)]"
-            title={position.positionId}
-          >
+          <p className="truncate font-mono text-xs text-[var(--color-text-primary)]" title={position.positionId}>
             {position.shortId || position.positionId}
           </p>
 
@@ -80,14 +63,14 @@ const columns:
       header: 'Entry',
       align: 'right',
       render: (position) =>
-        decimal(position.entryPrice, 4),
+        marketPrice(position.entryPrice, position.symbol, 4),
     },
     {
       key: 'exit',
       header: 'Exit',
       align: 'right',
       render: (position) =>
-        decimal(position.exitPrice, 4),
+        marketPrice(position.exitPrice, position.symbol, 4),
     },
     {
       key: 'pnl',

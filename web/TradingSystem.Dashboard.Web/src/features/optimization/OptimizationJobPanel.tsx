@@ -32,22 +32,16 @@ export function OptimizationJobPanel({
             <h3 className="text-sm font-semibold">
               Optimization accepted
             </h3>
-            <StatusBadge
-              label={job.status}
-              tone="info"
-            />
+            <StatusBadge label={job.status} tone="info"/>
           </div>
 
           <p className="mt-2 text-xs leading-5 text-[var(--color-text-secondary)]">
-            The durable job is queued for TradingSystem.Jobs.Worker. Optimization trials are persisted as they are produced.
+            Job was accepted succesfully and will claim the durable job and persist the resulting run.
           </p>
 
           <div className="mt-4 flex items-center gap-6 text-xs text-[var(--color-text-muted)]">
-            <button
-              type="button"
-              onClick={() =>
-                void copyJobId()
-              }
+            <button type="button"
+              onClick={() => void copyJobId()}
               className="inline-flex items-center gap-2 font-mono transition hover:text-[var(--color-text-primary)]"
             >
               <Copy size={13} />

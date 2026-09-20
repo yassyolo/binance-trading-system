@@ -72,13 +72,13 @@ public sealed class BotCommandWorker(
 
                 logger.LogInformation("Bot command completed. CommandId = {CommandId} Bot = {Bot} Command = {Command}", command.CommandId, command.BotName, command.Command);
             }
-            catch (UnsupportedBotCommandException exception)
+            catch (UnsupportedBotCommandException unsupportedCommandEx)
             {
-                await commandQueue.RejectAsync(command.CommandId, _workerId, exception.Message, ct);
+                await commandQueue.RejectAsync(command.CommandId, _workerId, unsupportedCommandEx.Message, ct);
                 
-                await TryAuditAsync(command, "Rejected", exception.Message);
+                await TryAuditAsync(command, "Rejected", unsupportedCommandEx.Message);
 
-                logger.LogWarning("Bot command rejected. CommandId = {CommandId} Reason = {Reason}", command.CommandId, exception.Message);
+                logger.LogWarning("Bot command rejected. CommandId = {CommandId} Reason = {Reason}", command.CommandId, unsupportedCommandEx.Message);
             }
             catch (Exception ex)
             {
@@ -151,7 +151,7 @@ public sealed class BotCommandWorker(
             return;
 
         if (cancelOpenOrders && !closeOpenPositions)
-            throw new UnsupportedBotCommandException("CancelOpenOrders without CloseOpenPositions is not supported because it could leave an exposed p without protective orders.");
+            throw new UnsupportedBotCommandException("CancelOpenOrders without CloseOpenPositions is not supported because it could leave an exposed position without protective orders.");
 
         var positions = await positionStore.GetAllAsync(command.BotName, ct);
         var activePositions = positions.Where(p => !p.Closed).ToArray();
@@ -159,7 +159,6 @@ public sealed class BotCommandWorker(
         if (activePositions.Length == 0)
         {
             logger.LogInformation("Stop side effects require no positions close. Bot = {Bot} Command = {Command}", command.BotName, command.Command);
-
             return;
         }
 
@@ -167,9 +166,7 @@ public sealed class BotCommandWorker(
         {
             ct.ThrowIfCancellationRequested();
 
-            var reason = string.IsNullOrWhiteSpace(command.Reason)
-                ? $"{command.Command}_CLOSE_OPEN_POSITION"
-                : command.Reason.Trim();
+            var reason = string.IsNullOrWhiteSpace(command.Reason) ? $"{command.Command}_CLOSE_OPEN_POSITION" : command.Reason.Trim();
 
             var result = await tradeExecutor.CloseAsync(command.BotName, position.ShortId, reason, ct);
 

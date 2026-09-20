@@ -1,75 +1,31 @@
-import {
-  useState,
-} from 'react'
-import {
-  Search,
-} from 'lucide-react'
-
+import { useState } from 'react'
+import { Search } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
+import { BotSelect } from '@/features/bots/BotSelect'
 import { Card } from '@/components/ui/Card'
 import { PageSection } from '@/components/ui/PageSection'
-
 import { CreateReplayForm } from '@/features/replays/CreateReplayForm'
 import { ReplayDetails } from '@/features/replays/ReplayDetails'
 import { ReplayList } from '@/features/replays/ReplayList'
-
-import type {
-  ReplayAcceptedDto,
-} from '@/types/replays'
+import type { ReplayAcceptedDto } from '@/types/replays'
 
 export function ReplaysPage() {
-  const [
-    acceptedReplay,
-    setAcceptedReplay,
-  ] =
-    useState<ReplayAcceptedDto | null>(
-      null,
-    )
-
-  const [
-    botDraft,
-    setBotDraft,
-  ] = useState('')
-
-  const [
-    botName,
-    setBotName,
-  ] =
-    useState<string | undefined>()
-
-  const [skip, setSkip] =
-    useState(0)
-
-  const [take] =
-    useState(50)
-
-  const [
-    selectedReplayId,
-    setSelectedReplayId,
-  ] =
-    useState<string | null>(null)
+  const [acceptedReplay, setAcceptedReplay] = useState<ReplayAcceptedDto | null>(null,)
+  const [botDraft, setBotDraft] = useState('')
+  const [botName, setBotName] = useState<string | undefined>()
+  const [skip, setSkip] = useState(0)
+  const [take] = useState(50)
+  const [selectedReplayId, setSelectedReplayId] = useState<string | null>(null)
 
   function applyFilter() {
-    setBotName(
-      botDraft.trim() ||
-        undefined,
-    )
-
+    setBotName(botDraft.trim() || undefined)
     setSkip(0)
   }
 
-  function accepted(
-    replay:
-      ReplayAcceptedDto,
-  ) {
-    setAcceptedReplay(
-      replay,
-    )
-
-    setSelectedReplayId(
-      replay.replayId,
-    )
+  function accepted(replay: ReplayAcceptedDto) {
+    setAcceptedReplay(replay,)
+    setSelectedReplayId(replay.replayId)
   }
 
   return (
@@ -80,15 +36,8 @@ export function ReplaysPage() {
       />
 
       <main className="space-y-10 p-8">
-        <PageSection
-          title="Create replay"
-          description="Historical replay is isolated from live execution."
-        >
-          <CreateReplayForm
-            onAccepted={
-              accepted
-            }
-          />
+        <PageSection title="Create replay">
+          <CreateReplayForm onAccepted={accepted}/>
         </PageSection>
 
         {acceptedReplay && (
@@ -103,9 +52,7 @@ export function ReplaysPage() {
               </p>
 
               <p className="mt-2 font-mono text-xs text-[var(--color-text-secondary)]">
-                {
-                  acceptedReplay.replayId
-                }
+                {acceptedReplay.replayId}
               </p>
             </div>
           </Card>
@@ -116,33 +63,17 @@ export function ReplaysPage() {
           description="Running replays are refreshed automatically."
           actions={
             <div className="flex gap-2">
-              <input
-                value={botDraft}
-                onChange={(event) =>
-                  setBotDraft(
-                    event.target.value,
-                  )
-                }
-                onKeyDown={(event) => {
-                  if (
-                    event.key ===
-                    'Enter'
-                  ) {
-                    applyFilter()
-                  }
-                }}
-                placeholder="Bot hint"
+              <BotSelect
                 className="h-8 w-44 rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-xs outline-none focus:border-[#454954]"
+                value={botDraft}
+                includeAll
+                onChange={setBotDraft}
               />
 
               <Button
                 size="sm"
-                leftIcon={
-                  <Search size={14} />
-                }
-                onClick={
-                  applyFilter
-                }
+                leftIcon={<Search size={14} />}
+                onClick={applyFilter}
               >
                 Filter
               </Button>
@@ -156,9 +87,7 @@ export function ReplaysPage() {
             selectedReplayId={
               selectedReplayId
             }
-            onSelect={
-              setSelectedReplayId
-            }
+            onSelect={setSelectedReplayId}
             onPrevious={() =>
               setSkip(
                 (current) =>

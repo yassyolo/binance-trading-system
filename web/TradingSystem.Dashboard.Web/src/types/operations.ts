@@ -40,3 +40,8 @@ export interface AuditQuery {
   skip: number
   take: number
 }
+
+export interface AuditFilterOptionsDto {
+  actors: string[]
+  actions: string[]
+}

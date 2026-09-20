@@ -1,5 +1,5 @@
 import { apiRequest } from '@/api/api-client'
-import type { AlertDto, AuditEventDto, AuditQuery, ComponentHealthDto,} from '@/types/operations'
+import type { AlertDto, AuditEventDto, AuditFilterOptionsDto, AuditQuery, ComponentHealthDto,} from '@/types/operations'
 
 export function getComponentHealth(signal?: AbortSignal) {
   return apiRequest<ComponentHealthDto[]>('/health/components', {
@@ -34,4 +34,12 @@ export function getAuditEvents(query: AuditQuery, signal?: AbortSignal,) {
     parameters.set('toUtc', query.toUtc)
 
   return apiRequest<AuditEventDto[]>(`/audit?${parameters}`, { method: 'GET', signal })
+}
+
+
+export function getAuditFilterOptions(signal?: AbortSignal) {
+  return apiRequest<AuditFilterOptionsDto>('/audit/filter-options', {
+    method: 'GET',
+    signal,
+  })
 }

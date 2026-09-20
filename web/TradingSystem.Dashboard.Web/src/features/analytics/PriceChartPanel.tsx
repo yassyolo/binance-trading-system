@@ -56,9 +56,6 @@ export function PriceChartPanel() {
             <CandlesIcon size={17} className="text-[var(--color-text-secondary)]" />
             <h3 className="text-sm font-semibold">Price chart</h3>
           </div>
-          <p className="mt-1 text-xs text-[var(--color-text-muted)]">
-            Historical OHLC candles with trading markers from the Dashboard API.
-          </p>
         </div>
 
         <Button size="sm" leftIcon={<RefreshCcw size={14} className={query.isFetching ? 'animate-spin' : ''} />} onClick={() => void query.refetch()} disabled={query.isFetching}>

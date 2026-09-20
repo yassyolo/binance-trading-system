@@ -4,7 +4,7 @@ import type { StatusTone } from '@/components/ui/StatusBadge'
 export const tradingEnvironmentValues = {
   Demo: 0,
   Production: 1,
-  Paper: 2
+  Paper: 2,
 } as const
 
 export const botCommandValues = {
@@ -39,16 +39,29 @@ const commandStatusLabels = [
 
 export function environmentLabel(value: TradingEnvironment) {
   if (typeof value === 'number')
-    return value === 0 ? 'Demo' : value === 1 ? 'Production' : `Unknown (${value})`
+    return value === 0
+      ? 'Demo'
+      : value === 1
+        ? 'Production'
+        : value === 2
+          ? 'Paper'
+          : `Unknown (${value})`
 
   return value
 }
 
 export function environmentValue(value: TradingEnvironment) {
-  if (typeof value === 'number') 
+  if (typeof value === 'number')
     return value
-  
-  return value.toLowerCase() === 'production' ? 1 : 0
+
+  switch (value.toLowerCase()) {
+    case 'production':
+      return tradingEnvironmentValues.Production
+    case 'paper':
+      return tradingEnvironmentValues.Paper
+    default:
+      return tradingEnvironmentValues.Demo
+  }
 }
 
 export function commandLabel(value: BotCommandType) {
@@ -68,14 +81,10 @@ export function commandStatusLabel(value: BotCommandStatus) {
 export function commandStatusTone(value: BotCommandStatus): StatusTone {
   const label = commandStatusLabel(value).toLowerCase()
 
-  if (label === 'completed') 
-    return 'success'
-  if (label === 'pending' || label === 'processing')
-     return 'info'
-  if (label === 'failed') 
-    return 'danger'
-  if (label === 'rejected') 
-    return 'warning'
-  
+  if (label === 'completed') return 'success'
+  if (label === 'pending' || label === 'processing') return 'info'
+  if (label === 'failed') return 'danger'
+  if (label === 'rejected') return 'warning'
+
   return 'neutral'
 }

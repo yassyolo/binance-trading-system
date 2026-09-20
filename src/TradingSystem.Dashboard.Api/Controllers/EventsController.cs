@@ -18,7 +18,7 @@ public sealed class EventsController(
     [HttpGet("eventStoreReader")]
     [Authorize(Policy = "Viewer")]
     [EnableRateLimiting("read")]
-    public async Task<IActionResult> GetTimelineAsync(
+    public async Task<IActionResult> GetEventsAsync(
         string? aggregateType,
         string? aggregateId,
         string? botName,

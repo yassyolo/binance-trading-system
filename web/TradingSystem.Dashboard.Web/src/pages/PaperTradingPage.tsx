@@ -3,6 +3,7 @@ import { RefreshCcw, Search } from 'lucide-react'
 
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
+import { BotSelect } from '@/features/bots/BotSelect'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
@@ -26,7 +27,6 @@ export function PaperTradingPage() {
       <PageHeader title="Paper Trading" description="Simulated execution backed by the real paper trading persistence model." />
       <main className="space-y-10 p-8">
         <PageSection title="Paper account"
-          description="Account values are calculated from persisted non-archived paper positions."
           actions={
             <Button size="sm" leftIcon={<RefreshCcw size={14} className={summary.isFetching ? 'animate-spin' : ''} />} onClick={() => void summary.refetch()}>
               Refresh
@@ -46,12 +46,15 @@ export function PaperTradingPage() {
           {!summary.isPending && !summary.isError && !summary.data && <EmptyState title="No paper account" description="No paper account state is available." />}
         </PageSection>
 
-        <PageSection
-          title="Position filter"
-          description="Applies to open and closed paper positions."
+        <PageSection title="Position filter"
           actions={
             <div className="flex gap-2">
-              <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') apply() }} placeholder="Filter by bot" className="h-8 w-44 rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-xs outline-none focus:border-[#454954]" />
+              <BotSelect
+                className="h-8 w-44 rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-xs outline-none focus:border-[#454954]"
+                value={draft}
+                includeAll
+                onChange={setDraft}
+              />
               <Button size="sm" leftIcon={<Search size={14} />} onClick={apply}>Filter</Button>
             </div>
           }
@@ -59,15 +62,15 @@ export function PaperTradingPage() {
           <p className="text-xs text-[var(--color-text-muted)]">{botName ? `Showing ${botName}.` : 'Showing all bots.'}</p>
         </PageSection>
 
-        <PageSection title="Open positions" description="Current simulated exposure.">
+        <PageSection title="Open positions">
           <PaperPositionsTable botName={botName} />
         </PageSection>
 
-        <PageSection title="Closed positions" description="Closed paper positions are the current backend equivalent of paper trade history.">
+        <PageSection title="Closed positions">
           <PaperTradesTable botName={botName} />
         </PageSection>
 
-        <PageSection title="Account maintenance" description="Administrator-only simulation reset.">
+        <PageSection title="Account maintenance">
           <ResetPaperAccount />
         </PageSection>
       </main>

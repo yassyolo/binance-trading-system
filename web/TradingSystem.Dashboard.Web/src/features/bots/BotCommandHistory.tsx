@@ -7,6 +7,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { commandLabel, commandStatusLabel, commandStatusTone,} from '@/features/bots/bot-enums'
 import { useBotCommands } from '@/features/bots/bots.queries'
+import { utcDate } from '@/lib/formatters'
 import type { BotCommandDto } from '@/types/bots'
 
 const columns: DataTableColumn<BotCommandDto>[] = [
@@ -33,7 +34,7 @@ const columns: DataTableColumn<BotCommandDto>[] = [
   {
     key: 'requestedAt',
     header: 'Requested',
-    render: (command) => formatDate(command.requestedAtUtc),
+    render: (command) => utcDate(command.requestedAtUtc),
   },
   {
     key: 'error',
@@ -72,20 +73,4 @@ export function BotCommandHistory({ botName }: { botName: string }) {
       <DataTable columns={columns} rows={query.data} rowKey={(command) => command.commandId} />
     </div>
   )
-}
-
-function formatDate(value: string) {
-  const date = new Date(value)
-
-  if (Number.isNaN(date.getTime())) 
-    return value
-
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).format(date)
 }

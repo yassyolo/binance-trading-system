@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import { decimal, sideTone, utcDate } from '@/features/paper/paper-formatters'
+import { decimal, marketPrice, sideTone, utcDate } from '@/features/paper/paper-formatters'
 import { usePaperPositions } from '@/features/paper/paper.queries'
 import type { PaperTradingPositionDto } from '@/types/paper-trading'
 
@@ -66,19 +66,19 @@ const columns:
       key: 'entry',
       header: 'Entry',
       align: 'right',
-      render: (position) => decimal(position.entryPrice, 4),
+      render: (position) => marketPrice(position.entryPrice, position.symbol, 4),
     },
     {
       key: 'tp',
       header: 'Take Profit',
       align: 'right',
-      render: (position) => decimal(position.takeProfitPrice, 4),
+      render: (position) => marketPrice(position.takeProfitPrice, position.symbol, 4),
     },
     {
       key: 'sl',
       header: 'Stop Loss',
       align: 'right',
-      render: (position) => decimal(position.stopLossPrice, 4),
+      render: (position) => marketPrice(position.stopLossPrice, position.symbol, 4),
     },
     {
       key: 'fee',

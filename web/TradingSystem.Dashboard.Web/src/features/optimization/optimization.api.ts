@@ -5,6 +5,7 @@ import type {
   OptimizationTrialDto,
   RunSummaryDto,
   StrategyComparisonDto,
+  WalkForwardWindowDto,
 } from '@/types/optimization'
 
 export function createOptimization(request: OptimizationRequest) {
@@ -44,6 +45,20 @@ export function getOptimizationTrials(
 ) {
   return apiRequest<OptimizationTrialDto[]>(
     `/optimizations/${encodeURIComponent(runId)}/trials?take=${take}`,
+    {
+      method: 'GET',
+      signal,
+    },
+  )
+}
+
+
+export function getWalkForwardWindows(
+  runId: string,
+  signal?: AbortSignal,
+) {
+  return apiRequest<WalkForwardWindowDto[]>(
+    `/optimizations/${encodeURIComponent(runId)}/walk-forward-windows`,
     {
       method: 'GET',
       signal,

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8011.Configuration;
 using TradingSystem.Application.Locking;
+using TradingSystem.Application.Orders;
 using TradingSystem.Application.Positions.Contracts;
 using TradingSystem.Application.Time;
 using TradingSystem.Binance.Orders;
@@ -12,21 +13,21 @@ namespace StrategyService.Bots.Bot8011;
 public sealed class Bot8011PositionEvents(
     IOptions<Bot8011Options> options,
     IPositionStore positionStore,
-    IPositionLockProvider locks, 
-    Bot8011Stop3OrderService stop3, 
+    IPositionLockProvider positionLocks, 
+    Bot8011Stop3OrderService stop3Service, 
     SafeBinanceOrderService safe, 
     IClock clock, 
     ITradingPipelineRecorder history)
-    :TradingSystem.Application.Orders.IBotOrderEventHandler
+    : IBotOrderEventHandler
 {
-    readonly Bot8011Options o = options.Value;
+    readonly Bot8011Options _options = options.Value;
     
-    public string BotName => o.BotName;
+    public string BotName => _options.BotName;
     
     public async Task HandleTpFilledAsync(string id, decimal qty, CancellationToken ct)
     {
-        await using var @lock = await locks.TryAcquireAsync(BotName, id, TimeSpan.FromSeconds(30), ct);
-        if(@lock is null)
+        await using var positionLock = await positionLocks.TryAcquireAsync(BotName, id, TimeSpan.FromSeconds(30), ct);
+        if(positionLock is null)
             return;
         
         var position = await positionStore.GetAsync(BotName, id, ct);
@@ -51,11 +52,12 @@ public sealed class Bot8011PositionEvents(
         
         try
         {
-            var x = await stop3.CreateInitialAsync(position, position.RemainingQuantity, ct);position.Stop3ClientId = x.ClientAlgoId;
+            var stop3 = await stop3Service.CreateInitialAsync(position, position.RemainingQuantity, ct);
             
-            position.Stop3OrderId = x.AlgoOrderId;
-            position.Stop3Initial = position.Stop3Current = position.Stop3Previous = x.TriggerPrice;
-            position.Stop3Status = x.Status;
+            position.Stop3ClientId = stop3.ClientAlgoId;        
+            position.Stop3OrderId = stop3.AlgoOrderId;
+            position.Stop3Initial = position.Stop3Current = position.Stop3Previous = stop3.TriggerPrice;
+            position.Stop3Status = stop3.Status;
             position.Stop3Created = true;
             position.Stop3Pending = false;
             position.Status = PositionStatus.Stop3Active;
@@ -95,7 +97,7 @@ public sealed class Bot8011PositionEvents(
     
     async Task Close(string id, string reason, CancellationToken ct)
     {
-        await using var @lock = await locks.TryAcquireAsync(BotName, id, TimeSpan.FromSeconds(30), ct);
+        await using var @lock = await positionLocks.TryAcquireAsync(BotName, id, TimeSpan.FromSeconds(30), ct);
         if(@lock is null)
             return;
         

@@ -20,8 +20,8 @@ botName?: string
   onNext: () => void
 }
 
-export function ReplayList({botName: _botName, skip, take, selectedReplayId, onSelect, onPrevious, onNext,}: ReplayListProps) {
-  const query = useReplays(undefined, skip, take)
+export function ReplayList({botName, skip, take, selectedReplayId, onSelect, onPrevious, onNext,}: ReplayListProps) {
+  const query = useReplays(botName, skip, take)
 
   if (query.isPending) {
     return (

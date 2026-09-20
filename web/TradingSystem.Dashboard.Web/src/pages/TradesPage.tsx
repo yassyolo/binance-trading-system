@@ -1,5 +1,4 @@
 import { RefreshCcw } from 'lucide-react'
-
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
@@ -10,14 +9,8 @@ import { PageSection } from '@/components/ui/PageSection'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { HistoryFilters } from '@/features/history/HistoryFilters'
 import { HistoryPagination } from '@/features/history/HistoryPagination'
-import {
-  decimal,
-  duration,
-  money,
-  pnlClass,
-  sideTone,
-  utcDate,
-} from '@/features/history/history-formatters'
+import { decimal, duration, money, pnlClass, sideTone, utcDate } from '@/features/history/history-formatters'
+import { marketPrice } from '@/lib/formatters'
 import { useTrades } from '@/features/history/history.queries'
 import { useHistoryFilterState } from '@/features/history/useHistoryFilterState'
 import type { TradeHistoryRowDto } from '@/types/trading-history'
@@ -55,13 +48,13 @@ const columns: DataTableColumn<TradeHistoryRowDto>[] = [
     key: 'entry',
     header: 'Entry',
     align: 'right',
-    render: (row) => decimal(row.entryPrice, 4),
+    render: (row) => marketPrice(row.entryPrice, row.symbol, 4),
   },
   {
     key: 'exit',
     header: 'Exit',
     align: 'right',
-    render: (row) => decimal(row.exitPrice, 4),
+    render: (row) => marketPrice(row.exitPrice, row.symbol, 4),
   },
   {
     key: 'pnl',
@@ -146,9 +139,7 @@ export function TradesPage() {
           </div>
         )}
 
-        <PageSection
-          title="Trade history"
-          description="Closed positions returned newest first by the persistence store."
+        <PageSection title="Trade history"
           actions={
             <Button
               size="sm"
@@ -204,15 +195,7 @@ export function TradesPage() {
   )
 }
 
-function Summary({
-  label,
-  value,
-  className = '',
-}: {
-  label: string
-  value: string
-  className?: string
-}) {
+function Summary({ label, value, className = ''}: { label: string, value: string, className?: string}) {
   return (
     <div className="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-5">
       <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-muted)]">

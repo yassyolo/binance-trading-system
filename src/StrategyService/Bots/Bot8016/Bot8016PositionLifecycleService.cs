@@ -23,15 +23,15 @@ public sealed class Bot8016PositionLifecycleService(
 {
     private readonly Bot8016Options _options = options.Value;
 
-    public async Task HandleTpFilledAsync(string shortId, decimal executedQuantity, CancellationToken cancellationToken)
+    public async Task HandleTpFilledAsync(string shortId, decimal executedQuantity, CancellationToken ct)
     {
-        if (await IsPaperAsync(cancellationToken))
+        if (await IsPaperAsync(ct))
         {
             logger.LogDebug("BOT8016 ignored Binance TP fill handling because the bot is in Paper environment. ShortId = {ShortId}", shortId);
             return;
         }
 
-        var position = await positionStore.GetAsync(_options.BotName, shortId, cancellationToken);
+        var position = await positionStore.GetAsync(_options.BotName, shortId, ct);
         if (position is null || position.Closed || position.TpExecuted)
             return;
 
@@ -44,13 +44,13 @@ public sealed class Bot8016PositionLifecycleService(
         if (position.RemainingQuantity <= 0)
         {
             if (!string.IsNullOrWhiteSpace(position.SlOrderId))
-                await orders.CancelAlgoOrderAsync(position.Symbol, position.SlOrderId, cancellationToken);
+                await orders.CancelAlgoOrderAsync(position.Symbol, position.SlOrderId, ct);
 
             position.ProtectiveActive = false;
             position.MarkClosed("TP_FULL_EXIT", clock.UtcNow);
         }
 
-        await positionStore.SaveAsync(position, cancellationToken);
+        await positionStore.SaveAsync(position, ct);
     }
 
     public async Task TryCreateStop3AfterBreakoutAsync(decimal oneMinuteClose, CancellationToken cancellationToken)

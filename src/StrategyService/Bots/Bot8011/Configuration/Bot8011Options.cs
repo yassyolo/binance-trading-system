@@ -39,8 +39,4 @@ public sealed class Bot8011Options : IBinanceTradingConfiguration
     public int TrailingPriceMaxAgeSeconds { get; set; } = 90;
     
     public int TrailingFallbackIntervalSeconds { get; set; } = 5;
-    
-    public bool EnableManualRecovery { get; set; } = true;
-    
-    public bool EnableStartupReconciliation { get; set; } = true;
 }

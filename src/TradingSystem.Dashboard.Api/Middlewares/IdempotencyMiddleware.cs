@@ -11,36 +11,32 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
     public const string HeaderName = "X-Idempotency-Key";
     private const int MaximumStoredResponseBytes = 1_048_576;
 
-    public async Task InvokeAsync(HttpContext context, ITradingDbConnectionFactory connections, ILogger<IdempotencyMiddleware> logger)
+    public async Task InvokeAsync(HttpContext ctx, ITradingDbConnectionFactory connections, ILogger<IdempotencyMiddleware> logger)
     {
-        if (!RequiresIdempotency(context.Request))
+        if (!RequiresIdempotency(ctx.Request))
         {
-            await next(context);
+            await next(ctx);
             return;
         }
 
-        var key = context.Request.Headers[HeaderName].FirstOrDefault();
+        var key = ctx.Request.Headers[HeaderName].FirstOrDefault();
         if (!IsValidKey(key))
             throw new ApiValidationException(new Dictionary<string, string[]>
             {
                 [HeaderName] = ["A 16-128 character idempotency key is required for this operation."]
             });
 
-        context.Request.EnableBuffering();
-        var requestBody = await ReadBodyAsync(context.Request, context.RequestAborted);
-        context.Request.Body.Position = 0;
+        ctx.Request.EnableBuffering();
+        var requestBody = await ReadBodyAsync(ctx.Request, ctx.RequestAborted);
+        ctx.Request.Body.Position = 0;
 
-        var requestIdentity = string.Join('|',
-            context.Request.Method,
-            context.Request.Path.Value,
-            context.Request.QueryString.Value,
-            context.Request.ContentType,
-            requestBody);
+        var requestIdentity = string.Join('|', ctx.Request.Method, ctx.Request.Path.Value, ctx.Request.QueryString.Value, ctx.Request.ContentType, requestBody);
         var requestHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(requestIdentity)));
-        var actor = context.User.Identity?.Name ?? context.User.FindFirst("sub")?.Value ?? "anonymous";
+        var actor = ctx.User.Identity?.Name ?? ctx.User.FindFirst("sub")?.Value ?? "anonymous";
 
-        await using var connection = await connections.OpenAsync(context.RequestAborted);
-        await RemoveExpiredAsync(connection, key!, actor, context.RequestAborted);
+        await using var connection = await connections.OpenAsync(ctx.RequestAborted);
+        
+        await RemoveExpiredAsync(connection, key!, actor, ctx.RequestAborted);
 
         var inserted = await connection.ExecuteAsync(new CommandDefinition(@"
             insert into trading_dashboard.api_idempotency_keys
@@ -54,15 +50,8 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
                 expires_at_utc)
             values (@key, @actor, @method, @path, @requestHash, 'Processing', now(), now() + interval '24 hours')
             on conflict (idempotency_key, actor) do nothing;",
-            new
-            {
-                key,
-                actor,
-                method = context.Request.Method,
-                path = context.Request.Path.Value,
-                requestHash
-            },
-            cancellationToken: context.RequestAborted));
+            new { key, actor, method = ctx.Request.Method, path = ctx.Request.Path.Value, requestHash },
+            cancellationToken: ctx.RequestAborted));
 
         if (inserted == 0)
         {
@@ -76,21 +65,22 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
                 from trading_dashboard.api_idempotency_keys
                 where idempotency_key = @key and actor = @actor;",
                 new { key, actor },
-                cancellationToken: context.RequestAborted));
+                cancellationToken: ctx.RequestAborted));
 
             if (!string.Equals(existing.RequestHash, requestHash, StringComparison.Ordinal))
                 throw new ApiConflictException("The idempotency key was already used with a different request.");
 
             if (existing.Status == "Completed" && existing.ResponseStatusCode.HasValue)
             {
-                context.Response.StatusCode = existing.ResponseStatusCode.Value;
+                ctx.Response.StatusCode = existing.ResponseStatusCode.Value;
+                
                 if (!string.IsNullOrWhiteSpace(existing.ResponseContentType))
-                    context.Response.ContentType = existing.ResponseContentType;
+                    ctx.Response.ContentType = existing.ResponseContentType;
                
-                context.Response.Headers["X-Idempotent-Replay"] = "true";
+                ctx.Response.Headers["X-Idempotent-Replay"] = "true";
                
                 if (existing.ResponseBody is { Length: > 0 })
-                    await context.Response.Body.WriteAsync(existing.ResponseBody, context.RequestAborted);
+                    await ctx.Response.Body.WriteAsync(existing.ResponseBody, ctx.RequestAborted);
                 
                 return;
             }
@@ -98,18 +88,19 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             throw new ApiConflictException("An identical request is already being processed.");
         }
 
-        var originalBody = context.Response.Body;
+        var originalBody = ctx.Response.Body;
        
         await using var responseBuffer = new MemoryStream();
-        context.Response.Body = responseBuffer;
+        ctx.Response.Body = responseBuffer;
 
         try
         {
-            await next(context);
+            await next(ctx);
 
             if (responseBuffer.Length <= MaximumStoredResponseBytes)
             {
                 var responseBytes = responseBuffer.ToArray();
+              
                 await connection.ExecuteAsync(new CommandDefinition(@"
                     update trading_dashboard.api_idempotency_keys
                     set status = 'Completed', 
@@ -122,11 +113,11 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
                     {
                         key,
                         actor,
-                        statusCode = context.Response.StatusCode,
-                        contentType = context.Response.ContentType,
+                        statusCode = ctx.Response.StatusCode,
+                        contentType = ctx.Response.ContentType,
                         responseBody = responseBytes
                     },
-                    cancellationToken: context.RequestAborted));
+                    cancellationToken: ctx.RequestAborted));
             }
             else
             {
@@ -136,7 +127,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
             }
 
             responseBuffer.Position = 0;
-            await responseBuffer.CopyToAsync(originalBody, context.RequestAborted);
+            await responseBuffer.CopyToAsync(originalBody, ctx.RequestAborted);
         }
         catch
         {
@@ -152,7 +143,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         }
         finally
         {
-            context.Response.Body = originalBody;
+            ctx.Response.Body = originalBody;
         }
     }
 
@@ -165,8 +156,9 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         || request.Path.StartsWithSegments("/api/v1/paper"));
 
     private static bool IsValidKey(string? key) 
-        => key is { Length: >= 16 and <= 128 } &&
-        key.All(character => char.IsLetterOrDigit(character) || character is '-' or '_' or '.');
+        => key is { Length: >= 16 and <= 128 } 
+        && key.All(character => char.IsLetterOrDigit(character) 
+        || character is '-' or '_' or '.');
 
     private static async Task<string> ReadBodyAsync(HttpRequest request, CancellationToken ct)
     {

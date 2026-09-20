@@ -5,10 +5,7 @@ import { authenticationExpiredEvent, clearAccessToken, getAccessToken, setAccess
 import { getCurrentDashboardUser, loginDashboard } from '@/features/auth/auth.api'
 import type { DashboardLoginRequest,DashboardUser } from '@/features/auth/auth.types'
 
-type AuthenticationStatus =
-  | 'loading'
-  | 'authenticated'
-  | 'anonymous'
+type AuthenticationStatus = | 'loading' | 'authenticated' | 'anonymous'
 
 interface AuthenticationContextValue {
   status: AuthenticationStatus
@@ -25,17 +22,10 @@ export function AuthenticationProvider({
   children: ReactNode
 }) {
   const queryClient = useQueryClient()
-  const [status, setStatus] =
-    useState<AuthenticationStatus>(
-      getAccessToken()
-        ? 'loading'
-        : 'anonymous',
-    )
-  const [user, setUser] =
-    useState<DashboardUser | null>(null)
-
-  const becomeAnonymous =
-    useCallback(() => {
+  const [status, setStatus] = useState<AuthenticationStatus>(getAccessToken() ? 'loading' : 'anonymous',)
+  const [user, setUser] = useState<DashboardUser | null>(null)
+ 
+  const becomeAnonymous = useCallback(() => {
       clearAccessToken()
       setUser(null)
       setStatus('anonymous')
@@ -47,17 +37,9 @@ export function AuthenticationProvider({
       becomeAnonymous()
     }
 
-    window.addEventListener(
-      authenticationExpiredEvent,
-      onExpired,
-    )
+    window.addEventListener(authenticationExpiredEvent, onExpired)
 
-    return () => {
-      window.removeEventListener(
-        authenticationExpiredEvent,
-        onExpired,
-      )
-    }
+    return () => window.removeEventListener(authenticationExpiredEvent, onExpired)
   }, [becomeAnonymous])
 
   useEffect(() => {
@@ -68,9 +50,7 @@ export function AuthenticationProvider({
 
     const controller = new AbortController()
 
-    void getCurrentDashboardUser(
-      controller.signal,
-    )
+    void getCurrentDashboardUser(controller.signal)
       .then((currentUser) => {
         setUser(currentUser)
         setStatus('authenticated')
@@ -85,40 +65,19 @@ export function AuthenticationProvider({
 
   const login =
     useCallback(
-      async (
-        request: DashboardLoginRequest,
-      ) => {
-        const response =
-          await loginDashboard(request)
+      async (request: DashboardLoginRequest,) => {
+        const response = await loginDashboard(request)
 
         setAccessToken(response.accessToken)
-
-        setUser({
-          userName: response.userName,
-          displayName: response.displayName,
-          roles: response.roles,
-        })
-
+        setUser({userName: response.userName, displayName: response.displayName, roles: response.roles,})
         setStatus('authenticated')
         queryClient.clear()
       },
       [queryClient],
     )
 
-  const value = useMemo(
-    () => ({
-      status,
-      user,
-      login,
-      logout: becomeAnonymous,
-    }),
-    [
-      status,
-      user,
-      login,
-      becomeAnonymous,
-    ],
-  )
+  const value = useMemo(() => ({status, user, login, logout: becomeAnonymous}),
+    [status, user, login, becomeAnonymous])
 
   return <AuthenticationContext.Provider value={value}> {children} </AuthenticationContext.Provider>
 }

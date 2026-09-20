@@ -47,17 +47,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
                 )}
 
               <div className="space-y-1">
-                {group.items.map(
-                  (item) => (
-                    <SidebarItem
-                      key={item.path}
-                      item={item}
-                      collapsed={
-                        collapsed
-                      }
-                    />
-                  ),
-                )}
+                {group.items.map((item) => (<SidebarItem key={item.path} item={item} collapsed={collapsed} />))}
               </div>
             </div>
           ),
@@ -68,27 +58,13 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         {!collapsed &&
           authentication.user && (
             <div className="mb-3 flex items-center gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2.5">
-              <ShieldCheck
-                size={16}
-                className="shrink-0 text-[var(--color-success)]"
-              />
+              <ShieldCheck size={16} className="shrink-0 text-[var(--color-success)]"/>
               <div className="min-w-0">
                 <p className="truncate text-xs font-medium">
-                  {
-                    authentication
-                      .user
-                      .displayName
-                  }
+                  {authentication.user.displayName}
                 </p>
                 <p className="truncate text-[10px] text-[var(--color-text-muted)]">
-                  {
-                    authentication
-                      .user.roles[
-                      authentication
-                        .user.roles
-                        .length - 1
-                    ] ?? 'Viewer'
-                  }
+                  {authentication.user.roles[authentication.user.roles.length - 1] ?? 'Viewer'}
                 </p>
               </div>
             </div>
@@ -96,14 +72,10 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
 
         <button
           type="button"
-          onClick={
-            authentication.logout
-          }
+          onClick={authentication.logout}
           className={[
             'mb-1 flex h-10 w-full items-center rounded-xl text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]',
-            collapsed
-              ? 'justify-center'
-              : 'gap-3 px-3',
+            collapsed ? 'justify-center' : 'gap-3 px-3',
           ].join(' ')}
           title="Sign out"
         >
@@ -120,30 +92,16 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
           onClick={onToggle}
           className={[
             'flex h-10 w-full items-center rounded-xl text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-hover)] hover:text-[var(--color-text-primary)]',
-            collapsed
-              ? 'justify-center'
-              : 'justify-between px-3',
+            collapsed ? 'justify-center' : 'justify-between px-3',
           ].join(' ')}
-          title={
-            collapsed
-              ? 'Expand sidebar'
-              : 'Collapse sidebar'
-          }
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           {!collapsed && (
             <span className="text-sm">
               Collapse sidebar
             </span>
           )}
-          {collapsed ? (
-            <ChevronRight
-              size={18}
-            />
-          ) : (
-            <ChevronLeft
-              size={18}
-            />
-          )}
+          {collapsed ? (<ChevronRight size={18} />) : (<ChevronLeft size={18}/>)}
         </button>
       </div>
     </aside>

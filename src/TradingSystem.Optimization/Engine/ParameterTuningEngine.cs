@@ -6,7 +6,7 @@ namespace TradingSystem.Optimization.Engine;
 
 public sealed class ParameterTuningEngine(PerformanceScoreCalculator scoreCalculator)
 {
-    public async Task<IReadOnlyList<ParameterTrial<TOptions>>> RunAsync<TOptions,  TResult>(
+    public async Task<IReadOnlyList<ParameterTrial<TOptions>>> RunAsync<TOptions, TResult>(
         IEnumerable<TOptions> candidates, 
         Func<TOptions, CancellationToken, Task<TResult>> run, 
         Func<TResult, BotBacktestMetrics> metricsSelector, 
@@ -29,7 +29,7 @@ public sealed class ParameterTuningEngine(PerformanceScoreCalculator scoreCalcul
                 Sequence = ++sequence, 
                 Options = candidate, 
                 Metrics = metrics, 
-                Score = scoreCalculator.Calculate(metrics,  weights)
+                Score = scoreCalculator.Calculate(metrics, weights)
             });
         }
 

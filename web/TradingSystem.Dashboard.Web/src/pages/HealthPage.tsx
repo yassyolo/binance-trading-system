@@ -1,11 +1,4 @@
-import {
-  Activity,
-  CircleCheck,
-  CircleX,
-  RefreshCcw,
-  Server,
-} from 'lucide-react'
-
+import { Activity, CircleCheck, CircleX, RefreshCcw, Server } from 'lucide-react'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
@@ -16,11 +9,7 @@ import { MetricCard } from '@/components/ui/MetricCard'
 import { PageSection } from '@/components/ui/PageSection'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { HealthCards } from '@/features/operations/HealthCards'
-import {
-  healthTone,
-  relativeTime,
-  utcDate,
-} from '@/features/operations/operations-formatters'
+import { healthTone, relativeTime, utcDate } from '@/features/operations/operations-formatters'
 import { useComponentHealth } from '@/features/operations/operations.queries'
 import type { ComponentHealthDto } from '@/types/operations'
 
@@ -84,15 +73,11 @@ export function HealthPage() {
 
   return (
     <>
-      <PageHeader
-        title="Health"
-        description="Service heartbeat freshness and operational component status."
-      />
+      <PageHeader title="Health" description="Service heartbeat freshness and operational component status."/>
 
       <main className="space-y-8 p-8">
         <PageSection
           title="System health"
-          description="Dashboard API derives component health from persisted heartbeat freshness."
           actions={
             <Button
               size="sm"
@@ -181,10 +166,7 @@ export function HealthPage() {
         </PageSection>
 
         {query.data && query.data.length > 0 && (
-          <PageSection
-            title="Component details"
-            description="Compact view for comparing heartbeat freshness across all services."
-          >
+          <PageSection title="Component details">
             <DataTable
               columns={columns}
               rows={query.data}

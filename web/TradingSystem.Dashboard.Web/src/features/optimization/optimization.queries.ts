@@ -9,6 +9,7 @@ import {
   createOptimization,
   getOptimizationRuns,
   getOptimizationTrials,
+  getWalkForwardWindows,
 } from '@/features/optimization/optimization.api'
 import type { OptimizationRequest } from '@/types/optimization'
 
@@ -58,6 +59,20 @@ export function useOptimizationTrials(
     ],
     queryFn: ({ signal }) =>
       getOptimizationTrials(runId!, take, signal),
+    enabled: Boolean(runId),
+  })
+}
+
+
+export function useWalkForwardWindows(runId: string | null) {
+  return useQuery({
+    queryKey: [
+      'dashboard',
+      'walk-forward-windows',
+      runId,
+    ],
+    queryFn: ({ signal }) =>
+      getWalkForwardWindows(runId!, signal),
     enabled: Boolean(runId),
   })
 }

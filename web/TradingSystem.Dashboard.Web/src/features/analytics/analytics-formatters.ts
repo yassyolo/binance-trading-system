@@ -1,10 +1,8 @@
 export function money(value: number) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
+  return `${new Intl.NumberFormat('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  }).format(value)
+  }).format(value)} USDC`
 }
 
 export function percent(value: number, digits = 2) {
@@ -19,6 +17,7 @@ export function minutes(value: number) {
     return `${value.toFixed(1)} min`
 
   const hours = value / 60
+
   if (hours < 24)
     return `${hours.toFixed(1)} h`
 

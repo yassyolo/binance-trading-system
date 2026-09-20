@@ -1,150 +1,140 @@
-import {useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Search } from 'lucide-react'
+
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { PageSection } from '@/components/ui/PageSection'
+import { BotSelect } from '@/features/bots/BotSelect'
+import { optimizationBots } from '@/features/bots/bot-options'
 import { CreateOptimizationForm } from '@/features/optimization/CreateOptimizationForm'
 import { OptimizationJobPanel } from '@/features/optimization/OptimizationJobPanel'
 import { OptimizationRuns } from '@/features/optimization/OptimizationRuns'
 import { OptimizationTrials } from '@/features/optimization/OptimizationTrials'
-import { RunComparison } from '@/features/optimization/RunComparison'
-import type { JobAcceptedDto, RunSummaryDto} from '@/types/optimization'
+import { WalkForwardWindows } from '@/features/optimization/WalkForwardWindows'
+import type { JobAcceptedDto } from '@/types/optimization'
 
 export function OptimizationPage() {
   const [acceptedJob, setAcceptedJob] = useState<JobAcceptedDto | null>(null)
+
   const [botDraft, setBotDraft] = useState('')
   const [botName, setBotName] = useState<string | undefined>()
-  const [skip, setSkip] = useState(0)
-  const [take] = useState(50)
-  const [selectedRunId, setSelectedRunId] = useState<string | null>(null)
-  const [loadedRuns, setLoadedRuns] = useState<RunSummaryDto[]>([])
-  const [leftRunId, setLeftRunId] = useState('')
-  const [rightRunId, setRightRunId] = useState('')
 
-  useEffect(() => {
-    if (
-      selectedRunId &&
-      !loadedRuns.some(
-        (run) =>
-          run.runId === selectedRunId,
-      )
-    ) {
-      setSelectedRunId(null)
-    }
-  }, [loadedRuns, selectedRunId])
+  const [optimizationSkip, setOptimizationSkip] = useState(0)
+  const [walkForwardSkip, setWalkForwardSkip] = useState(0)
+
+  const [selectedOptimizationRunId, setSelectedOptimizationRunId] =
+    useState<string | null>(null)
+
+  const [selectedWalkForwardRunId, setSelectedWalkForwardRunId] =
+    useState<string | null>(null)
+
+  const take = 50
 
   function applyBotFilter() {
-    setBotName(
-      botDraft.trim() || undefined,
-    )
-    setSkip(0)
-    setSelectedRunId(null)
+    setBotName(botDraft.trim() || undefined)
+
+    setOptimizationSkip(0)
+    setWalkForwardSkip(0)
+
+    setSelectedOptimizationRunId(null)
+    setSelectedWalkForwardRunId(null)
   }
+
+  const filter = (
+    <div className="flex gap-2">
+      <BotSelect
+        className="h-8 w-44 rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-xs outline-none focus:border-[#454954]"
+        value={botDraft}
+        includeAll
+        allowedBots={optimizationBots}
+        onChange={setBotDraft}
+      />
+
+      <Button
+        size="sm"
+        leftIcon={<Search size={14} />}
+        onClick={applyBotFilter}
+      >
+        Filter
+      </Button>
+    </div>
+  )
 
   return (
     <>
       <PageHeader
         title="Optimization"
-        description="Parameter search, ranking, walk-forward evaluation and run comparison."
+        description="Parameter optimization and walk-forward validation with separate persisted results and details."
       />
 
       <main className="space-y-10 p-8">
-        <PageSection title="Create optimization"
-          description="Grid candidates are queued for bounded background execution and persisted trial-by-trial."
-        >
-          <CreateOptimizationForm onAccepted={setAcceptedJob}/>
+        <PageSection title="Create optimization / walk-forward">
+          <CreateOptimizationForm onAccepted={setAcceptedJob} />
         </PageSection>
 
-        {acceptedJob && (
-          <OptimizationJobPanel job={acceptedJob}/>
-        )}
+        {acceptedJob && (<OptimizationJobPanel job={acceptedJob} />)}
 
-        <PageSection
-          title="Optimization runs"
-          description="Select a persisted optimization run to inspect its ranked trials."
-          actions={
-            <div className="flex gap-2">
-              <input
-                value={botDraft}
-                onChange={(event) =>
-                  setBotDraft(
-                    event.target.value,
-                  )
-                }
-                onKeyDown={(event) => {
-                  if (
-                    event.key === 'Enter'
-                  ) {
-                    applyBotFilter()
-                  }
-                }}
-                placeholder="Filter by bot"
-                className="h-8 w-44 rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-xs outline-none focus:border-[#454954]"
-              />
-
-              <Button
-                size="sm"
-                leftIcon={
-                  <Search size={14} />
-                }
-                onClick={applyBotFilter}
-              >
-                Filter
-              </Button>
-            </div>
-          }
-        >
+        <PageSection title="Optimization runs" actions={filter}>
           <OptimizationRuns
+            runType="Optimization"
             botName={botName}
-            skip={skip}
+            skip={optimizationSkip}
             take={take}
-            selectedRunId={
-              selectedRunId
-            }
-            onSelect={setSelectedRunId}
-            onRunsLoaded={setLoadedRuns}
+            selectedRunId={selectedOptimizationRunId}
+            onSelect={setSelectedOptimizationRunId}
             onPrevious={() =>
-              setSkip((current) =>
-                Math.max(
-                  0,
-                  current - take,
-                ),
+              setOptimizationSkip((current) =>
+                Math.max(0, current - take),
               )
             }
             onNext={() =>
-              setSkip(
-                (current) =>
-                  current + take,
-              )
+              setOptimizationSkip((current) => current + take)
             }
           />
         </PageSection>
 
         <PageSection
-          title="Trials"
+          title="Optimization details"
           description={
-            selectedRunId
-              ? `Top persisted parameter trials for ${selectedRunId}`
-              : 'Select an optimization run first.'
+            selectedOptimizationRunId
+              ? `Ranked parameter trials for ${selectedOptimizationRunId}`
+              : 'Select an optimization run above.'
           }
         >
           <OptimizationTrials
-            runId={selectedRunId}
+            runId={selectedOptimizationRunId}
+          />
+        </PageSection>
+
+        <PageSection title="Walk-forward runs" actions={filter}>
+          <OptimizationRuns
+            runType="WalkForward"
+            botName={botName}
+            skip={walkForwardSkip}
+            take={take}
+            selectedRunId={selectedWalkForwardRunId}
+            onSelect={setSelectedWalkForwardRunId}
+            onPrevious={() =>
+              setWalkForwardSkip((current) =>
+                Math.max(0, current - take),
+              )
+            }
+            onNext={() =>
+              setWalkForwardSkip((current) => current + take)
+            }
           />
         </PageSection>
 
         <PageSection
-          title="Compare runs"
-          description="The backend returns metric differences between two persisted runs."
+          title="Walk-forward details"
+          description={
+            selectedWalkForwardRunId
+              ? `Persisted train/test windows for ${selectedWalkForwardRunId}`
+              : 'Select a walk-forward run above.'
+          }
         >
-          <RunComparison
-            runs={loadedRuns}
-            leftRunId={leftRunId}
-            rightRunId={rightRunId}
-            onLeftChange={setLeftRunId}
-            onRightChange={
-              setRightRunId
-            }
+          <WalkForwardWindows
+            runId={selectedWalkForwardRunId}
           />
         </PageSection>
       </main>

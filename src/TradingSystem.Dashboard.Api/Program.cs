@@ -26,15 +26,9 @@ app.UseExceptionHandler();
 app.UseMiddleware<CorrelationIdMiddleware>();
 
 if (app.Environment.IsDevelopment())
-{
-    app.UseWhen(
-        ctx => !ctx.Request.Path.StartsWithSegments("/swagger"),
-        b => { b.UseMiddleware<SecurityHeadersMiddleware>(); });
-}
+    app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/swagger"), b => { b.UseMiddleware<SecurityHeadersMiddleware>(); });
 else
-{
     app.UseMiddleware<SecurityHeadersMiddleware>();
-}
 
 app.UseMiddleware<RequestLoggingMiddleware>();
 
@@ -73,8 +67,7 @@ if (!app.Environment.IsDevelopment() && builder.Configuration.GetValue("Swagger:
 
     app.UseSwagger();
 
-    app.UseSwaggerUI(options =>
-        options.DisplayRequestDuration());
+    app.UseSwaggerUI(opts => opts.DisplayRequestDuration());
 }
 
 app.MapControllers();

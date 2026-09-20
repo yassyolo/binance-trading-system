@@ -26,6 +26,7 @@ export interface BotOverviewDto {
   unrealizedPnl: number
   realizedPnlToday: number
   strategyVersion: string
+  configVersion?: number | null
   lastHeartbeatUtc: string | null
 }
 

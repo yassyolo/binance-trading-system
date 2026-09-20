@@ -35,4 +35,14 @@ public sealed class OptimizationsController(
 
         return Ok(result);
     }
+
+    [HttpGet("{runId:guid}/walk-forward-windows")]
+    [Authorize(Policy = "Viewer")]
+    [EnableRateLimiting("read")]
+    public async Task<IActionResult> GetWalkForwardWindowsAsync(Guid runId, CancellationToken ct)
+    {
+        var result = await queryStore.GetWalkForwardWindowsAsync(runId, ct);
+
+        return Ok(result);
+    }
 }

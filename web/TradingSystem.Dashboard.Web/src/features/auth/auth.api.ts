@@ -1,14 +1,8 @@
 
 import { apiRequest } from '@/api/api-client'
-import type {
-  DashboardLoginRequest,
-  DashboardLoginResponse,
-  DashboardUser,
-} from '@/features/auth/auth.types'
+import type { DashboardLoginRequest, DashboardLoginResponse, DashboardUser} from '@/features/auth/auth.types'
 
-export function loginDashboard(
-  request: DashboardLoginRequest,
-) {
+export function loginDashboard(request: DashboardLoginRequest) {
   return apiRequest<DashboardLoginResponse>(
     '/auth/login',
     {
@@ -19,9 +13,7 @@ export function loginDashboard(
   )
 }
 
-export function getCurrentDashboardUser(
-  signal?: AbortSignal,
-) {
+export function getCurrentDashboardUser(signal?: AbortSignal) {
   return apiRequest<DashboardUser>(
     '/auth/me',
     {

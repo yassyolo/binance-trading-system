@@ -39,44 +39,24 @@ public sealed class Bot8016OrderExecutionService(
 
         var filters = await orders.GetSymbolFiltersAsync(_options.Symbol, ct);
 
-        var signalStop = signal.Side == PositionSide.Long
-            ? signal.Candle.Low
-            : signal.Candle.High;
+        var signalStop = signal.Side == PositionSide.Long ? signal.Candle.Low : signal.Candle.High;
 
         if (signalStop <= 0)
         {
-            signalStop = signal.Side == PositionSide.Long
-                ? entryPrice - _options.InitialStopLossFallback
-                : entryPrice + _options.InitialStopLossFallback;
+            signalStop = signal.Side == PositionSide.Long ? entryPrice - _options.InitialStopLossFallback : entryPrice + _options.InitialStopLossFallback;
         }
 
-        var rawTp = signal.Side == PositionSide.Long
-            ? entryPrice * (1m + _options.TpPercent / 100m)
-            : entryPrice * (1m - _options.TpPercent / 100m);
+        var rawTp = signal.Side == PositionSide.Long ? entryPrice * (1m + _options.TpPercent / 100m) : entryPrice * (1m - _options.TpPercent / 100m);
 
         var tpPrice = QuantizeDown(rawTp, filters.TickSize);
         var slPrice = QuantizeDown(signalStop, filters.TickSize);
         var tpQuantity = _options.Quantity / 2m;
 
-        var tp = await orders.PlaceLimitOrderAsync(
-            _options.Symbol,
-            ToCloseSide(signal.Side),
-            ToPositionSide(signal.Side),
-            tpQuantity,
-            tpPrice,
-            tpId,
-            ct);
+        var tp = await orders.PlaceLimitOrderAsync(_options.Symbol, ToCloseSide(signal.Side), ToPositionSide(signal.Side), tpQuantity, tpPrice, tpId, ct);
 
         try
         {
-            var sl = await orders.PlaceStopMarketAlgoOrderAsync(
-                _options.Symbol,
-                ToCloseSide(signal.Side),
-                ToPositionSide(signal.Side),
-                _options.Quantity,
-                slPrice,
-                slId,
-                ct);
+            var sl = await orders.PlaceStopMarketAlgoOrderAsync(_options.Symbol, ToCloseSide(signal.Side), ToPositionSide(signal.Side), _options.Quantity, slPrice, slId, ct);
 
             return new BotPosition
             {
@@ -125,21 +105,12 @@ public sealed class Bot8016OrderExecutionService(
 
         var filters = await orders.GetSymbolFiltersAsync(position.Symbol, ct);
 
-        var rawTrigger = position.Side == PositionSide.Long
-            ? position.EntryPrice + _options.Stop3EntryOffset
-            : position.EntryPrice - _options.Stop3EntryOffset;
+        var rawTrigger = position.Side == PositionSide.Long ? position.EntryPrice + _options.Stop3EntryOffset : position.EntryPrice - _options.Stop3EntryOffset;
 
         var trigger = QuantizeDown(rawTrigger!.Value, filters.TickSize);
         var clientId = CreateClientId("STOP3", position.ShortId);
 
-        var stop3 = await orders.PlaceStopMarketAlgoOrderAsync(
-            position.Symbol,
-            ToCloseSide(position.Side),
-            ToPositionSide(position.Side),
-            position.RemainingQuantity,
-            trigger,
-            clientId,
-            ct);
+        var stop3 = await orders.PlaceStopMarketAlgoOrderAsync(position.Symbol, ToCloseSide(position.Side), ToPositionSide(position.Side), position.RemainingQuantity, trigger, clientId, ct);
 
         position.Stop3ClientId = clientId;
         position.Stop3OrderId = stop3.AlgoOrderId;

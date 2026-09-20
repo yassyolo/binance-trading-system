@@ -1,5 +1,6 @@
 import { RefreshCcw } from 'lucide-react'
-import { useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
+
 import { Button } from '@/components/ui/Button'
 import {
   DataTable,
@@ -20,59 +21,52 @@ import {
 import { useOptimizationRuns } from '@/features/optimization/optimization.queries'
 import type { RunSummaryDto } from '@/types/optimization'
 
+type OptimizationRunType =
+  | 'Optimization'
+  | 'WalkForward'
+
 interface OptimizationRunsProps {
+  runType: OptimizationRunType
   botName?: string
   skip: number
   take: number
   selectedRunId: string | null
   onSelect: (runId: string) => void
-  onRunsLoaded: (runs: RunSummaryDto[]) => void
   onPrevious: () => void
   onNext: () => void
 }
 
 export function OptimizationRuns({
+  runType,
   botName,
   skip,
   take,
   selectedRunId,
   onSelect,
-  onRunsLoaded,
   onPrevious,
   onNext,
 }: OptimizationRunsProps) {
-  const query =
-    useOptimizationRuns(
-      botName,
-      skip,
-      take,
-    )
+  const query = useOptimizationRuns(
+    botName,
+    skip,
+    take,
+  )
 
-const optimizationRuns = useMemo(
-  () =>
-    query.data?.filter((run) => {
-      const runType = run.runType.toLowerCase()
-
-      return (
-        runType === 'optimization' ||
-        runType === 'walkforward'
-      )
-    }) ?? [],
-  [query.data],
-)
-
-useEffect(() => {
-  if (!query.data)
-    return
-
-  onRunsLoaded(optimizationRuns)
-}, [query.data, optimizationRuns, onRunsLoaded])
+  const runs = useMemo(
+    () =>
+      query.data?.filter(
+        (run) =>
+          run.runType.toLowerCase() ===
+          runType.toLowerCase(),
+      ) ?? [],
+    [query.data, runType],
+  )
 
   if (query.isPending) {
     return (
       <div className="space-y-2">
         {Array.from(
-          { length: 7 },
+          { length: 5 },
           (_, index) => (
             <LoadingSkeleton
               key={index}
@@ -87,7 +81,7 @@ useEffect(() => {
   if (query.isError) {
     return (
       <ErrorState
-        title="Optimization runs unavailable"
+        title={`${runType} runs unavailable`}
         description={query.error.message}
         action={
           <Button
@@ -102,13 +96,19 @@ useEffect(() => {
     )
   }
 
-  if (
-    optimizationRuns.length === 0
-  ) {
+  if (runs.length === 0) {
     return (
       <EmptyState
-        title="No optimization runs"
-        description="Persisted optimization runs will appear here after the worker starts processing requests."
+        title={
+          runType === 'WalkForward'
+            ? 'No walk-forward runs'
+            : 'No optimization runs'
+        }
+        description={
+          runType === 'WalkForward'
+            ? 'Walk-forward runs will appear here after the worker persists them.'
+            : 'Optimization runs will appear here after the worker persists them.'
+        }
       />
     )
   }
@@ -135,6 +135,7 @@ useEffect(() => {
           >
             {run.runId}
           </p>
+
           <p className="mt-1 text-xs text-[var(--color-text-muted)]">
             {run.runType}
           </p>
@@ -146,9 +147,10 @@ useEffect(() => {
       header: 'Bot',
       render: (run) => (
         <div>
-          <p className="font-medium text-[var(--color-text-primary)]">
+          <p className="font-medium">
             {run.botName}
           </p>
+
           <p className="mt-1 text-xs text-[var(--color-text-muted)]">
             v{run.strategyVersion}
           </p>
@@ -161,6 +163,7 @@ useEffect(() => {
       render: (run) => (
         <div>
           <p>{run.symbol}</p>
+
           <p className="mt-1 text-xs text-[var(--color-text-muted)]">
             {run.interval}
           </p>
@@ -205,13 +208,14 @@ useEffect(() => {
       header: 'Max DD',
       align: 'right',
       render: (run) =>
-        percent(
-          run.maxDrawdownPercent,
-        ),
+        percent(run.maxDrawdownPercent),
     },
     {
       key: 'score',
-      header: 'Score',
+      header:
+        runType === 'WalkForward'
+          ? 'OOS score'
+          : 'Score',
       align: 'right',
       render: (run) =>
         score(run.score),
@@ -222,6 +226,15 @@ useEffect(() => {
       render: (run) => (
         <span className="whitespace-nowrap text-xs">
           {utcDate(run.startedAtUtc)}
+        </span>
+      ),
+    },
+    {
+      key: 'completed',
+      header: 'Completed UTC',
+      render: (run) => (
+        <span className="whitespace-nowrap text-xs">
+          {utcDate(run.completedAtUtc)}
         </span>
       ),
     },
@@ -251,10 +264,10 @@ useEffect(() => {
       </div>
 
       <div className="overflow-x-auto">
-        <div className="min-w-[1200px]">
+        <div className="min-w-[1320px]">
           <DataTable
             columns={columns}
-            rows={optimizationRuns}
+            rows={runs}
             rowKey={(run) => run.runId}
           />
         </div>
@@ -263,6 +276,9 @@ useEffect(() => {
       <div className="mt-4 flex items-center justify-between">
         <p className="text-xs text-[var(--color-text-muted)]">
           Page {Math.floor(skip / take) + 1}
+          {' · '}
+          {runs.length} run
+          {runs.length === 1 ? '' : 's'}
         </p>
 
         <div className="flex gap-2">

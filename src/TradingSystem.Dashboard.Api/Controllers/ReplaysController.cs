@@ -29,9 +29,13 @@ public sealed class ReplaysController(
     [HttpGet]
     [Authorize(Policy = "Viewer")]
     [EnableRateLimiting("read")]
-    public async Task<IActionResult> QueryAsync(ReplayJobStatus? status, int skip, int take, CancellationToken ct)
+    public async Task<IActionResult> QueryAsync(ReplayJobStatus? status, string? botName, int skip, int take, CancellationToken ct)
     {
-        var result = await replayJobStore.QueryAsync(status, RequestValidation.Skip(skip), RequestValidation.PageSize(take), ct);
+        var normalizedBotName = string.IsNullOrWhiteSpace(botName) ? null : botName.Trim();
+        if (normalizedBotName is not null)
+            RequestValidation.ValidateBotName(normalizedBotName);
+
+        var result = await replayJobStore.QueryAsync(status, normalizedBotName, RequestValidation.Skip(skip), RequestValidation.PageSize(take), ct);
 
         return Ok(result);
     }
@@ -69,7 +73,7 @@ public sealed class ReplaysController(
     [HttpPost("{replayId:guid}/cancel")]
     [Authorize(Policy = "Operator")]
     [EnableRateLimiting("write")]
-    public async Task<IActionResult> CancelAsync(Guid replayId,CancellationToken ct)
+    public async Task<IActionResult> CancelAsync(Guid replayId, CancellationToken ct)
     {
         await replayJobStore.CancelAsync(replayId, DashboardUserName, ct);
 

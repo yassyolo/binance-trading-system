@@ -13,7 +13,7 @@ namespace StrategyService.Bots.Bot8015;
 
 public sealed class Bot8015TrailingWorker(
     IOptions<Bot8015Options> options,
-    IPositionStore store,
+    IPositionStore positionStore,
     IBinanceFuturesMarketClient market,
     SafeBinanceOrderService safe,
     Bot8015Stop3OrderService stop3,
@@ -24,39 +24,36 @@ public sealed class Bot8015TrailingWorker(
 {
     private readonly Bot8015Options _options = options.Value;
 
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken ct)
     {
-        while (!stoppingToken.IsCancellationRequested)
+        while (!ct.IsCancellationRequested)
         {
             try
             {
-                await ProcessCycleAsync(stoppingToken);
+                await ProcessCycleAsync(ct);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
             }
-            catch (RedisException exception)
+            catch (RedisException redisEx)
             {
-                logger.LogWarning(
-                    exception,
-                    "BOT8015 trailing cycle failed because Redis is unavailable. The worker will retry.");
+                logger.LogWarning(redisEx, "BOT8015 trailing cycle failed because Redis is unavailable. The worker will retry.");
             }
-            catch (Exception exception)
+            catch (Exception ex)
             {
-                // A failed cycle must not terminate StrategyService.
-                logger.LogError(
-                    exception,
-                    "BOT8015 trailing cycle failed. The worker will retry.");
+                logger.LogError(ex, "BOT8015 trailing cycle failed. The worker will retry.");
             }
-
+            finally
+            {
+                logger.LogInformation("BOT8015 trailing worker stopped.");
+            }
+                
             try
             {
-                await Task.Delay(
-                    TimeSpan.FromSeconds(Math.Max(1, _options.TrailingCheckIntervalSeconds)),
-                    stoppingToken);
+                await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, _options.TrailingCheckIntervalSeconds)), ct);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
                 break;
             }
@@ -65,7 +62,7 @@ public sealed class Bot8015TrailingWorker(
 
     private async Task ProcessCycleAsync(CancellationToken ct)
     {
-        var positions = await store.GetAllAsync(_options.BotName, ct);
+        var positions = await positionStore.GetAllAsync(_options.BotName, ct);
 
         foreach (var position in positions.Where(IsEligibleForTrailing))
         {
@@ -89,13 +86,14 @@ public sealed class Bot8015TrailingWorker(
             {
                 throw;
             }
-            catch (Exception exception)
+            catch (RedisException redisEx)
             {
-                // One bad position must not block trailing for the remaining positions.
-                logger.LogError(
-                    exception,
-                    "BOT8015 trailing failed for position {ShortId}. Processing will continue.",
-                    position.ShortId);
+                logger.LogWarning(redisEx, "BOT8015 trailing skipped position {ShortId} because Redis is unavailable.", position.ShortId);
+                break;
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex, "BOT8015 trailing failed for position {ShortId}. Processing will continue.", position.ShortId);
             }
         }
     }
@@ -113,49 +111,35 @@ public sealed class Bot8015TrailingWorker(
     {
         var current = position.Stop3Current!.Value;
 
-        if (position.Side == PositionSide.Long &&
-            price >= current + _options.Stop3TrailingStep)
-        {
+        if (position.Side == PositionSide.Long && price >= current + _options.Stop3TrailingStep)
             return current + _options.Stop3TrailingBuffer;
-        }
 
-        if (position.Side == PositionSide.Short &&
-            price <= current - _options.Stop3TrailingStep)
-        {
+        if (position.Side == PositionSide.Short && price <= current - _options.Stop3TrailingStep)
             return current - _options.Stop3TrailingBuffer;
-        }
 
         return current;
     }
 
     private async Task MoveAsync(string shortId, decimal candidate, CancellationToken ct)
     {
-        await using var positionLock = await locks.TryAcquireAsync(
-            _options.BotName,
-            shortId,
-            TimeSpan.FromSeconds(30),
-            ct);
+        await using var positionLock = await locks.TryAcquireAsync(_options.BotName, shortId, TimeSpan.FromSeconds(30), ct);
 
         if (positionLock is null)
             return;
 
-        var position = await store.GetAsync(_options.BotName, shortId, ct);
+        var position = await positionStore.GetAsync(_options.BotName, shortId, ct);
         if (position is null || position.Closed || string.IsNullOrWhiteSpace(position.Stop3OrderId))
             return;
 
         position.TrailingInProgress = true;
         position.Stop3NewPending = candidate;
-        await store.SaveAsync(position, ct);
+        await positionStore.SaveAsync(position, ct);
 
-        if (!await safe.SafeCancelAlgoAsync(
-                position.Symbol,
-                position.Stop3OrderId,
-                position.Stop3ClientId,
-                ct))
+        if (!await safe.SafeCancelAlgoAsync(position.Symbol, position.Stop3OrderId, position.Stop3ClientId,  ct))
         {
             position.TrailingInProgress = false;
             position.Stop3NewPending = null;
-            await store.SaveAsync(position, ct);
+            await positionStore.SaveAsync(position, ct);
             return;
         }
 
@@ -172,7 +156,7 @@ public sealed class Bot8015TrailingWorker(
             position.TrailingInProgress = false;
             position.TrailCount = sequence;
 
-            await store.SaveAsync(position, ct);
+            await positionStore.SaveAsync(position, ct);
         }
         catch
         {
@@ -182,7 +166,15 @@ public sealed class Bot8015TrailingWorker(
             position.Stop3Pending = true;
             position.ProtectiveActive = false;
 
-            await store.SaveAsync(position, CancellationToken.None);
+            try
+            {
+                await positionStore.SaveAsync(position, CancellationToken.None);
+            }
+            catch (Exception rollbackException)
+            {
+                logger.LogCritical(rollbackException, "BOT8011 could not persist trailing rollback state. Position = {ShortId}", position.ShortId);
+            }
+
             throw;
         }
     }

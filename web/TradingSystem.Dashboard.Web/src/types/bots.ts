@@ -5,7 +5,7 @@ export type TradingEnvironment =
   | 0
   | 1
   | 2
-  
+
 export type BotCommandType =
   | 'Start'
   | 'Stop'
@@ -13,8 +13,6 @@ export type BotCommandType =
   | 'Resume'
   | 'EmergencyStop'
   | 'ClosePosition'
-  | 'CancelTakeProfit'
-  | 'RecreateTakeProfit'
   | number
 
 export type BotCommandStatus =

@@ -126,7 +126,7 @@ export function AlertList({acknowledged,}: AlertListProps) {
                   )}
                 </div>
 
-                <p className="mt-3 text-sm leading-6 text-[var(--color-text-primary)]">
+                <p className="mt-3 max-h-32 overflow-auto break-words text-sm leading-6 text-[var(--color-text-primary)] [overflow-wrap:anywhere]">
                   {alert.message}
                 </p>
 
@@ -170,6 +170,7 @@ export function AlertList({acknowledged,}: AlertListProps) {
 
               {!alert.acknowledged && (
                 <Button
+                  className="shrink-0"
                   size="sm"
                   leftIcon={<Check size={14} />}
                   onClick={() => setSelected(alert)}

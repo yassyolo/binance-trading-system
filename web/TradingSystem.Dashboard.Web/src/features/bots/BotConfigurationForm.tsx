@@ -1,16 +1,13 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { RotateCcw, Save } from 'lucide-react'
-
 import { ApiError } from '@/api/api-error'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
 import { ErrorState } from '@/components/ui/ErrorState'
-import {
-  environmentValue,
-  tradingEnvironmentValues,
-} from '@/features/bots/bot-enums'
+import { environmentValue, tradingEnvironmentValues } from '@/features/bots/bot-enums'
 import { useUpdateBotConfiguration } from '@/features/bots/bots.queries'
+import { signalSourceOptions, strategyTypeOptions } from '@/features/bots/bot-options'
 import type { BotConfigurationDto } from '@/types/bots'
 
 interface BotConfigurationFormProps {
@@ -120,14 +117,20 @@ export function BotConfigurationForm({
           description="Core runtime identity and execution environment."
         />
 
-        <div className="mt-5 grid grid-cols-3 gap-4">
+        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Field label="Strategy type">
-            <input
+            <select
               className={inputClass}
               value={form.strategyType}
               onChange={(event) => update('strategyType', event.target.value)}
               required
-            />
+            >
+              {[...new Set([form.strategyType, ...strategyTypeOptions])].map((strategyType) => (
+                <option key={strategyType} value={strategyType}>
+                  {strategyType}
+                </option>
+              ))}
+            </select>
           </Field>
 
           <Field label="Symbol">
@@ -152,12 +155,18 @@ export function BotConfigurationForm({
           </Field>
 
           <Field label="Signal source">
-            <input
+            <select
               className={inputClass}
               value={form.signalSource}
               onChange={(event) => update('signalSource', event.target.value)}
               required
-            />
+            >
+              {[...new Set([form.signalSource, ...signalSourceOptions])].map((source) => (
+                <option key={source} value={source}>
+                  {source}
+                </option>
+              ))}
+            </select>
           </Field>
         </div>
       </Card>
@@ -168,7 +177,7 @@ export function BotConfigurationForm({
           description="Quantity, leverage and permitted trade directions."
         />
 
-        <div className="mt-5 grid grid-cols-3 gap-4">
+        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Field label="Quantity">
             <input
               className={inputClass}
@@ -228,7 +237,7 @@ export function BotConfigurationForm({
           description="Nullable parameters remain empty when they are not used by the selected strategy."
         />
 
-        <div className="mt-5 grid grid-cols-3 gap-4">
+        <div className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           <Field label="Price distance">
             <input
               className={inputClass}

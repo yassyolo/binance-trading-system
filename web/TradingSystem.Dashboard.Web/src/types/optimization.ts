@@ -37,6 +37,26 @@ export interface OptimizationTrialDto {
   selected: boolean
 }
 
+
+export interface WalkForwardWindowDto {
+  windowNumber: number
+  trainFromUtc: string
+  trainToUtc: string
+  testFromUtc: string
+  testToUtc: string
+  selectedParameters: Record<string, string>
+  inSampleScore: number
+  outOfSampleScore: number
+  inSampleNetProfit: number
+  outOfSampleNetProfit: number
+  inSampleDrawdownPercent: number
+  outOfSampleDrawdownPercent: number
+  inSampleWinRatePercent: number
+  outOfSampleWinRatePercent: number
+  inSampleTrades: number
+  outOfSampleTrades: number
+}
+
 export interface StrategyComparisonDto {
   leftRunId: string
   rightRunId: string

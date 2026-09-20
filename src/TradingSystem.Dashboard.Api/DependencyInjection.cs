@@ -44,12 +44,12 @@ public static class DependencyInjection
 
     private static void AddProblemDetails(IServiceCollection services)
     {
-        services.AddProblemDetails(options =>
+        services.AddProblemDetails(opts =>
         {
-            options.CustomizeProblemDetails = context =>
+            opts.CustomizeProblemDetails = ctx =>
             {
-                context.ProblemDetails.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
-                context.ProblemDetails.Extensions["timestampUtc"] = DateTime.UtcNow;
+                ctx.ProblemDetails.Extensions["traceId"] = ctx.HttpContext.TraceIdentifier;
+                ctx.ProblemDetails.Extensions["timestampUtc"] = DateTime.UtcNow;
             };
         });
 
@@ -112,67 +112,39 @@ public static class DependencyInjection
         services.AddSingleton<IAlertCommandStore>(provider => provider.GetRequiredService<PostgresDashboardStore>());
     }
 
-    private static void AddAuthentication(IServiceCollection services, IConfiguration configuration, IWebHostEnvironment environment)
+    private static void AddAuthentication(IServiceCollection services, IConfiguration config, IWebHostEnvironment env)
     {
-        var signingKey =
-            configuration["Authentication:SigningKey"];
+        var signingKey = config["Authentication:SigningKey"];
 
         if (string.IsNullOrWhiteSpace(signingKey) 
             || signingKey.Length < 32 
-            || (!environment.IsDevelopment() && signingKey.StartsWith("DEVELOPMENT-ONLY", StringComparison.Ordinal)))
+            || (!env.IsDevelopment() && signingKey.StartsWith("DEVELOPMENT-ONLY", StringComparison.Ordinal)))
             throw new InvalidOperationException("Authentication:SigningKey must be a secure secret with at least 32 characters.");
 
-        var issuer = configuration["Authentication:Issuer"] ?? "TradingDashboard";
-        var audience = configuration["Authentication:Audience"] ?? "TradingDashboard";
-        var adminUserName = configuration["Authentication:AdminUsername"];
-        var adminPasswordHash = configuration["Authentication:AdminPasswordHash"];
+        var issuer = config["Authentication:Issuer"] ?? "TradingDashboard";
+        var audience = config["Authentication:Audience"] ?? "TradingDashboard";
+        var adminUserName = config["Authentication:AdminUsername"];
+        var adminPasswordHash = config["Authentication:AdminPasswordHash"];
 
-        if (!environment.IsDevelopment() && (string.IsNullOrWhiteSpace(adminUserName) || adminUserName.Length > 100))
+        if (!env.IsDevelopment() && (string.IsNullOrWhiteSpace(adminUserName) || adminUserName.Length > 100))
             throw new InvalidOperationException("Authentication:AdminUsername must be configured and be at most 100 characters outside Development.");
 
-        if (!environment.IsDevelopment() &&
-            (string.IsNullOrWhiteSpace(adminPasswordHash) ||
-             !adminPasswordHash.StartsWith(
-                 "PBKDF2-SHA256$",
-                 StringComparison.Ordinal)))
-        {
-            throw new InvalidOperationException(
-                "Authentication:AdminPasswordHash must be configured as a PBKDF2-SHA256 hash outside Development.");
-        }
+        if (!env.IsDevelopment() && (string.IsNullOrWhiteSpace(adminPasswordHash) || !adminPasswordHash.StartsWith("PBKDF2-SHA256$", StringComparison.Ordinal)))
+            throw new InvalidOperationException("Authentication:AdminPasswordHash must be configured as a PBKDF2-SHA256 hash outside Development.");
 
-        var lifetimeHours =
-            Math.Clamp(
-                configuration.GetValue(
-                    "Authentication:TokenLifetimeHours",
-                    12),
-                1,
-                24);
+        var lifetimeHours = Math.Clamp(config.GetValue("Authentication:TokenLifetimeHours", 12), 1, 24);
 
-        services.AddSingleton(
-    new DashboardCredentials(
-        adminUserName?.Trim() ?? string.Empty,
-        adminPasswordHash?.Trim() ?? string.Empty));
+        services.AddSingleton(new DashboardCredentials(adminUserName?.Trim() ?? string.Empty, adminPasswordHash?.Trim() ?? string.Empty));
+        services.AddSingleton(new DashboardTokenOptions(issuer, audience, signingKey, lifetimeHours));
 
-        services.AddSingleton(
-            new DashboardTokenOptions(
-                issuer,
-                audience,
-                signingKey,
-                lifetimeHours));
+        services.AddSingleton<DashboardTokenService>();
 
-        services.AddSingleton<
-            DashboardTokenService>();
-
-        services
-            .AddAuthentication(
-                JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer(options =>
+        services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+            .AddJwtBearer(opts =>
             {
-                options.MapInboundClaims = false;
-                options.RequireHttpsMetadata =
-                    !environment.IsDevelopment();
-
-                options.TokenValidationParameters =
+                opts.MapInboundClaims = false;
+                opts.RequireHttpsMetadata = !env.IsDevelopment();
+                opts.TokenValidationParameters =
                     new TokenValidationParameters
                     {
                         ValidateIssuer = true,
@@ -181,14 +153,10 @@ public static class DependencyInjection
                         ValidateIssuerSigningKey = true,
                         RequireExpirationTime = true,
                         RequireSignedTokens = true,
-                        ClockSkew =
-                            TimeSpan.FromSeconds(30),
+                        ClockSkew = TimeSpan.FromSeconds(30),
                         ValidIssuer = issuer,
                         ValidAudience = audience,
-                        IssuerSigningKey =
-                            new SymmetricSecurityKey(
-                                Encoding.UTF8.GetBytes(
-                                    signingKey)),
+                        IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(signingKey)),
                         NameClaimType = "name",
                         RoleClaimType = "role"
                     };
@@ -213,24 +181,17 @@ public static class DependencyInjection
         if (!environment.IsDevelopment() && corsOrigins.Length == 0)
             throw new InvalidOperationException("At least one explicit CORS origin is required outside Development.");
 
-        services.AddCors(options =>
-            options.AddPolicy(
+        services.AddCors(opts =>
+            opts.AddPolicy(
                 ReactCorsPolicy,
                 policy =>
                 {
                     policy
                         .WithOrigins(corsOrigins.Length == 0 ? ["http://localhost:5173"] : corsOrigins)
                         .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE")
-                        .WithHeaders(
-                            "Authorization",
-                            "Content-Type",
-                            CorrelationIdMiddleware.HeaderName,
-                            IdempotencyMiddleware.HeaderName)
-                        .WithExposedHeaders(
-                            CorrelationIdMiddleware.HeaderName,
-                            "X-Idempotent-Replay")
-                        .SetPreflightMaxAge(
-                            TimeSpan.FromHours(1));
+                        .WithHeaders("Authorization", "Content-Type", CorrelationIdMiddleware.HeaderName, IdempotencyMiddleware.HeaderName)
+                        .WithExposedHeaders(CorrelationIdMiddleware.HeaderName, "X-Idempotent-Replay")
+                        .SetPreflightMaxAge(TimeSpan.FromHours(1));
                 }));
     }
 
@@ -256,12 +217,8 @@ public static class DependencyInjection
                     .ExecuteAsync(context.HttpContext);
             };
 
-            opts.AddPolicy(
-                "auth",
-                context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        context.Connection.RemoteIpAddress?.ToString()
-                        ?? "anonymous",
+            opts.AddPolicy("auth",
+                ctx => RateLimitPartition.GetFixedWindowLimiter(ctx.Connection.RemoteIpAddress?.ToString() ?? "anonymous",
                         _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = 5,
@@ -269,11 +226,8 @@ public static class DependencyInjection
                             QueueLimit = 0
                         }));
 
-            opts.AddPolicy(
-                "read",
-                context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        GetRateLimitKey(context),
+            opts.AddPolicy("read",
+                ctx => RateLimitPartition.GetFixedWindowLimiter(GetRateLimitKey(ctx),
                         _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = 300,
@@ -281,11 +235,8 @@ public static class DependencyInjection
                             QueueLimit = 0
                         }));
 
-            opts.AddPolicy(
-                "write",
-                context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        GetRateLimitKey(context),
+            opts.AddPolicy("write",
+                ctx => RateLimitPartition.GetFixedWindowLimiter(GetRateLimitKey(ctx),
                         _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = 30,
@@ -293,11 +244,8 @@ public static class DependencyInjection
                             QueueLimit = 0
                         }));
 
-            opts.AddPolicy(
-                "dangerous",
-                context =>
-                    RateLimitPartition.GetFixedWindowLimiter(
-                        GetRateLimitKey(context),
+            opts.AddPolicy("dangerous",
+                ctx => RateLimitPartition.GetFixedWindowLimiter(GetRateLimitKey(ctx),
                         _ => new FixedWindowRateLimiterOptions
                         {
                             PermitLimit = 10,

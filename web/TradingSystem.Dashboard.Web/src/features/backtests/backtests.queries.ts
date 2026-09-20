@@ -1,13 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-
-import {
-  createBacktest,
-  getRuns,
-} from '@/features/backtests/backtests.api'
-import type {
-  BacktestRequest,
-  RunsQuery,
-} from '@/types/backtesting'
+import { createBacktest, getRuns } from '@/features/backtests/backtests.api'
+import type { BacktestRequest, RunsQuery } from '@/types/backtesting'
 
 export function runsQueryKey(query: RunsQuery) {
   return ['dashboard', 'runs', query] as const

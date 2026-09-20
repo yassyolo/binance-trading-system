@@ -32,10 +32,6 @@ export function DevelopmentAccessPanel({ onSaved }: DevelopmentAccessPanelProps)
 
         <div className="min-w-0 flex-1">
           <h2 className="text-sm font-semibold">Development API access</h2>
-          <p className="mt-2 text-sm leading-6 text-[var(--color-text-secondary)]">
-            Dashboard API requires a Viewer, Operator or Administrator JWT. Paste a development token here.
-            This temporary mechanism stores the token in localStorage and will be replaced by the final authentication flow.
-          </p>
 
           <textarea value={token} onChange={(event) => setToken(event.target.value)} spellCheck={false} placeholder="Paste JWT token" className="mt-5 min-h-28 w-full resize-y rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 py-3 font-mono text-xs leading-5 text-[var(--color-text-primary)] outline-none transition focus:border-[#444850]"/>
 

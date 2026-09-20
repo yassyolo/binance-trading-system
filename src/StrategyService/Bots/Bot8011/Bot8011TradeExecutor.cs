@@ -11,53 +11,54 @@ namespace StrategyService.Bots.Bot8011;
 
 public sealed class Bot8011TradeExecutor(
     IOptions<Bot8011Options> options, 
-    BinanceProtectedPositionService execution, 
-    IPositionStore store, 
+    BinanceProtectedPositionService protectedPositionExecution, 
+    IPositionStore positionStore, 
     IClock clock, 
     ILogger<Bot8011TradeExecutor> logger)
     :IBotTradeExecutor
 {
-    readonly Bot8011Options o = options.Value;
+    private readonly Bot8011Options _options = options.Value;
     
-    public string BotName => o.BotName;
+    public string BotName => _options.BotName;
     
     public async Task<TradeExecutionResult> OpenAsync(string symbol, PositionSide side, string? source, CancellationToken ct)
     {
-        if(!symbol.Equals(o.Symbol, StringComparison.OrdinalIgnoreCase))
+        if(!symbol.Equals(_options.Symbol, StringComparison.OrdinalIgnoreCase))
             return TradeExecutionResult.Failure($"{BotName} does not support {symbol}.");
         
         try
         {
-            var p = await execution.OpenAsync(BotName, symbol, side, o.Quantity, o.TakeProfitPercent, o.InitialStopLossDistance, ct);
-            p.Source = string.IsNullOrWhiteSpace(source) ? "internal" : source;
+            var position = await protectedPositionExecution.OpenAsync(BotName, symbol, side, _options.Quantity, _options.TakeProfitPercent, _options.InitialStopLossDistance, ct);
+            position.Source = string.IsNullOrWhiteSpace(source) ? "internal" : source;
             
-            await store.SaveAsync(p, ct);
+            await positionStore.SaveAsync(position, ct);
             
-            return TradeExecutionResult.Success(p.ShortId);
+            return TradeExecutionResult.Success(position.ShortId);
         }
         catch(Exception ex)
         {
             logger.LogError(ex, "BOT8011 open failed.");
+            
             return TradeExecutionResult.Failure(ex.Message, ex);
         }
     }
     
     public async Task<TradeExecutionResult> CloseAsync(string id, string reason, CancellationToken ct)
     {
-        var p = await store.GetAsync(BotName, id, ct);
-        if(p is null)
+        var position = await positionStore.GetAsync(BotName, id, ct);
+        if(position is null)
             return TradeExecutionResult.Failure($"Position {id} not found.");
         
-        if(p.Closed)
+        if(position.Closed)
             return TradeExecutionResult.Success(id, "Already closed.");
         
         try
         {
-            await execution.CloseAsync(p, ct);
+            await protectedPositionExecution.CloseAsync(position, ct);
             
-            p.MarkClosed(reason, clock.UtcNow);
+            position.MarkClosed(reason, clock.UtcNow);
             
-            await store.SaveAsync(p, ct);
+            await positionStore.SaveAsync(position, ct);
             
             return TradeExecutionResult.Success(id, reason);
         }

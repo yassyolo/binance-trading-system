@@ -1,18 +1,7 @@
 
-import {
-  LockKeyhole,
-  Orbit,
-} from 'lucide-react'
-import {
-  useState,
-  type FormEvent,
-} from 'react'
-import {
-  Navigate,
-  useLocation,
-  useNavigate,
-} from 'react-router'
-
+import { Orbit } from 'lucide-react'
+import { FormEvent, useState } from 'react'
+import { Navigate, useLocation, useNavigate } from 'react-router'
 import { ApiError } from '@/api/api-error'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -26,61 +15,31 @@ export function LoginPage() {
   const authentication = useAuthentication()
   const location = useLocation()
   const navigate = useNavigate()
+  const [userName, setUserName] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
 
-  const [userName, setUserName] =
-    useState('')
-  const [password, setPassword] =
-    useState('')
-  const [error, setError] =
-    useState<string | null>(null)
-  const [submitting, setSubmitting] =
-    useState(false)
-
-  if (
-    authentication.status ===
-    'authenticated'
-  ) {
-    return (
-      <Navigate
-        to="/overview"
-        replace
-      />
-    )
+  if (authentication.status === 'authenticated') {
+    return<Navigate to="/overview" replace/>
   }
 
-  async function submit(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function submit(event: FormEvent<HTMLFormElement>,) {
     event.preventDefault()
     setError(null)
     setSubmitting(true)
 
     try {
-      await authentication.login({
-        userName,
-        password,
-      })
+      await authentication.login({userName, password})
 
-      const state =
-        location.state as
-          | LoginLocationState
-          | null
+      const state = location.state as | LoginLocationState | null
 
-      navigate(
-        state?.from ?? '/overview',
-        { replace: true },
-      )
+      navigate(state?.from ?? '/overview', { replace: true },)
     } catch (caught) {
-      const apiError =
-        caught instanceof ApiError
-          ? caught
-          : null
+      const apiError = caught instanceof ApiError ? caught : null
 
-      setError(
-        apiError?.status === 401
-          ? 'Invalid dashboard user name or password.'
-          : apiError?.message ??
-              'Dashboard login failed.',
+      setError(apiError?.status === 401 ? 'Invalid dashboard user name or password.'
+          : apiError?.message ?? 'Dashboard login failed.',
       )
     } finally {
       setSubmitting(false)
@@ -106,36 +65,14 @@ export function LoginPage() {
           </div>
         </div>
 
-        <form
-          onSubmit={submit}
-          className="space-y-5 p-7"
-        >
+        <form onSubmit={submit} className="space-y-5 p-7">
           <div>
-            <div className="mb-5 flex items-start gap-3">
-              <LockKeyhole
-                className="mt-0.5 text-[var(--color-text-secondary)]"
-                size={18}
-              />
-              <div>
-                <h2 className="text-sm font-semibold">
-                  Operator sign in
-                </h2>
-                <p className="mt-1 text-xs leading-5 text-[var(--color-text-muted)]">
-                  Authenticate before viewing or controlling the trading system.
-                </p>
-              </div>
-            </div>
-
             <label className="block text-xs font-medium text-[var(--color-text-secondary)]">
               User name
             </label>
             <input
               value={userName}
-              onChange={(event) =>
-                setUserName(
-                  event.target.value,
-                )
-              }
+              onChange={(event) => setUserName(event.target.value,)}
               autoComplete="username"
               autoFocus
               required
@@ -151,11 +88,7 @@ export function LoginPage() {
             <input
               type="password"
               value={password}
-              onChange={(event) =>
-                setPassword(
-                  event.target.value,
-                )
-              }
+              onChange={(event) => setPassword(event.target.value)}
               autoComplete="current-password"
               required
               maxLength={256}
@@ -169,20 +102,9 @@ export function LoginPage() {
             </div>
           )}
 
-          <Button
-            type="submit"
-            variant="primary"
-            className="w-full"
-            disabled={submitting}
-          >
-            {submitting
-              ? 'Signing in…'
-              : 'Sign in'}
+          <Button type="submit" variant="primary" className="w-full" disabled={submitting}>
+            {submitting ? 'Signing in…' : 'Sign in'}
           </Button>
-
-          <p className="text-center text-[11px] leading-5 text-[var(--color-text-muted)]">
-            Production access should be used through HTTPS. Never paste API keys or signing secrets into the browser.
-          </p>
         </form>
       </Card>
     </main>

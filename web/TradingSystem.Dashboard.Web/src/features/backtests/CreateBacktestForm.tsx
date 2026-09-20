@@ -1,22 +1,14 @@
 import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
-import {
-  FlaskConical,
-  Play,
-  RotateCcw,
-} from 'lucide-react'
-
+import { FlaskConical, Play, RotateCcw } from 'lucide-react'
 import { ApiError } from '@/api/api-error'
 import { Button } from '@/components/ui/Button'
+import { BotSelect } from '@/features/bots/BotSelect'
+import { backtestParameterSuggestions, signalSourceOptions } from '@/features/bots/bot-options'
 import { Card } from '@/components/ui/Card'
 import { ErrorState } from '@/components/ui/ErrorState'
-import {
-  ParameterEditor,
-  type ParameterRow,
-} from '@/features/backtests/ParameterEditor'
-import {
-  localInputValue,
-} from '@/features/backtests/backtest-formatters'
+import { ParameterEditor, type ParameterRow } from '@/features/backtests/ParameterEditor'
+import { localInputValue } from '@/features/backtests/backtest-formatters'
 import { useCreateBacktest } from '@/features/backtests/backtests.queries'
 import type { JobAcceptedDto } from '@/types/backtesting'
 
@@ -49,6 +41,7 @@ export function CreateBacktestForm({
   const [slippagePercent, setSlippagePercent] = useState('0.01')
   const [parameters, setParameters] = useState<ParameterRow[]>([])
 
+  const parameterSuggestions = backtestParameterSuggestions(botName)
   const mutation = useCreateBacktest()
   const error = mutation.error instanceof ApiError
     ? mutation.error
@@ -134,29 +127,19 @@ export function CreateBacktestForm({
                 New backtest
               </h3>
             </div>
-
-            <p className="mt-2 max-w-2xl text-xs leading-5 text-[var(--color-text-muted)]">
-              The request is queued and executed asynchronously by TradingSystem.Jobs.Worker.
-              Historical candle gaps or missing signals cause the job to fail instead of producing a misleading result.
-            </p>
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-4 gap-4">
+        <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Bot">
-            <select
+            <BotSelect
               className={inputClass}
               value={botName}
-              onChange={(event) => setBotName(event.target.value)}
-            >
-              {['BOT8011', 'BOT8012', 'BOT8013', 'BOT8014', 'BOT8015', 'BOT8016'].map(
-                (bot) => (
-                  <option key={bot} value={bot}>
-                    {bot}
-                  </option>
-                ),
-              )}
-            </select>
+              onChange={(value) => {
+                setBotName(value)
+                setParameters([])
+              }}
+            />
           </Field>
 
           <Field label="Symbol">
@@ -169,14 +152,18 @@ export function CreateBacktestForm({
           </Field>
 
           <Field label="Signal source">
-            <input
+            <select
               className={inputClass}
               value={signalSource}
-              onChange={(event) =>
-                setSignalSource(event.target.value)
-              }
+              onChange={(event) => setSignalSource(event.target.value)}
               required
-            />
+            >
+              {signalSourceOptions.map((source) => (
+                <option key={source} value={source}>
+                  {source}
+                </option>
+              ))}
+            </select>
           </Field>
 
           <Field label="Initial balance">
@@ -194,7 +181,7 @@ export function CreateBacktestForm({
           </Field>
         </div>
 
-        <div className="mt-4 grid grid-cols-4 gap-4">
+        <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="From">
             <input
               className={inputClass}
@@ -251,11 +238,12 @@ export function CreateBacktestForm({
         <div className="mt-7 border-t border-[var(--color-border)] pt-6">
           <ParameterEditor
             rows={parameters}
+            suggestions={parameterSuggestions}
             onChange={setParameters}
           />
         </div>
 
-        <div className="mt-7 flex justify-end gap-2">
+        <div className="mt-7 flex flex-wrap justify-end gap-2">
           <Button
             leftIcon={<RotateCcw size={15} />}
             onClick={reset}
@@ -270,9 +258,7 @@ export function CreateBacktestForm({
             leftIcon={<Play size={15} />}
             disabled={mutation.isPending}
           >
-            {mutation.isPending
-              ? 'Queueing…'
-              : 'Run backtest'}
+            {mutation.isPending ? 'Queueing…' : 'Run backtest'}
           </Button>
         </div>
       </Card>
@@ -283,13 +269,7 @@ export function CreateBacktestForm({
 const inputClass =
   'h-10 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-sm text-[var(--color-text-primary)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[#454954]'
 
-function Field({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) {
+function Field({label, children,}: {label: string, children: ReactNode}) {
   return (
     <label>
       <span className="mb-2 block text-xs font-medium text-[var(--color-text-secondary)]">

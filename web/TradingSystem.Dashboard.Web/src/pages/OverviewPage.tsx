@@ -1,12 +1,4 @@
-import {
-  Activity,
-  Bot,
-  CircleDollarSign,
-  RefreshCcw,
-  TriangleAlert,
-  WalletCards,
-} from 'lucide-react'
-
+import { Activity, Bot, Coins, RefreshCcw, TriangleAlert, WalletCards } from 'lucide-react'
 import { ApiError } from '@/api/api-error'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
@@ -17,15 +9,7 @@ import { ErrorState } from '@/components/ui/ErrorState'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { PageSection } from '@/components/ui/PageSection'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import {
-  environmentLabel,
-  healthTone,
-  money,
-  relativeTime,
-  runtimeStatusLabel,
-  runtimeStatusTone,
-  shortUtc,
-} from '@/features/overview/overview-formatters'
+import { environmentLabel, healthTone, money, relativeTime, runtimeStatusLabel, runtimeStatusTone, shortUtc } from '@/features/overview/overview-formatters'
 import { OverviewLoading } from '@/features/overview/OverviewLoading'
 import { useOverview } from '@/features/overview/useOverview'
 import type { BotOverviewDto, ComponentHealthDto } from '@/types/dashboard-overview'
@@ -37,7 +21,12 @@ const botColumns: DataTableColumn<BotOverviewDto>[] = [
     render: (bot) => (
       <div>
         <p className="font-medium text-[var(--color-text-primary)]">{bot.botName}</p>
-        <p className="mt-1 text-xs text-[var(--color-text-muted)]">v{bot.strategyVersion}</p>
+        <p className="mt-1 text-xs text-[var(--color-text-muted)]">
+          config {bot.configVersion == null ? '—' : `v${bot.configVersion}`}
+          {bot.strategyVersion && bot.strategyVersion.toLowerCase() !== 'unknown'
+            ? ` · strategy v${bot.strategyVersion}`
+            : ''}
+        </p>
       </div>
     ),
   },
@@ -171,14 +160,14 @@ export function OverviewPage() {
         >
           <div className="grid grid-cols-4 gap-4">
             <MetricCard
-              label="Realized PnL today"
+              label="Realized PnL today (USDC)"
               value={money(overview.realizedPnlToday)}
               helper="Closed trading result today"
               trend={overview.realizedPnlToday > 0 ? 'up' : overview.realizedPnlToday < 0 ? 'down' : 'neutral'}
-              icon={<CircleDollarSign size={18} />}
+              icon={<Coins size={18} />}
             />
             <MetricCard
-              label="Unrealized PnL"
+              label="Unrealized PnL (USDC)"
               value={money(overview.unrealizedPnl)}
               helper="Current open-position estimate"
               trend={overview.unrealizedPnl > 0 ? 'up' : overview.unrealizedPnl < 0 ? 'down' : 'neutral'}

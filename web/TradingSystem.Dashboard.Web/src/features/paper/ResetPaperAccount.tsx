@@ -38,7 +38,7 @@ export function ResetPaperAccount() {
       <ConfirmActionDialog
         open={open}
         title="Reset paper trading account?"
-        description="Current non-archived paper positions will be archived. Live Binance state is not touched."
+        description="Current non-archived paper positions will be archived."
         confirmLabel="Reset paper account"
         dangerous
         busy={mutation.isPending}

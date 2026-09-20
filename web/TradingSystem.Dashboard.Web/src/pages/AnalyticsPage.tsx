@@ -44,22 +44,10 @@ export function AnalyticsPage() {
       <main className="space-y-8 p-8">
         <AnalyticsFilters onApply={setFilter} />
 
-        <PageSection
-          title="Performance"
-          description="Aggregated trading and signal metrics from persisted history."
+        <PageSection title="Performance"
           actions={
-            <Button
-              size="sm"
-              leftIcon={
-                <RefreshCcw
-                  className={
-                    analytics.isFetching || equity.isFetching
-                      ? 'animate-spin'
-                      : ''
-                  }
-                  size={14}
-                />
-              }
+            <Button size="sm"
+              leftIcon={<RefreshCcw className={analytics.isFetching || equity.isFetching ? 'animate-spin': ''} size={14}/>}
               onClick={() => {
                 void analytics.refetch()
                 void equity.refetch()
@@ -212,10 +200,7 @@ export function AnalyticsPage() {
           )}
         </PageSection>
 
-        <PageSection
-          title="Market chart"
-          description="Historical candles and persisted trading markers."
-        >
+        <PageSection title="Market chart">
           <PriceChartPanel />
         </PageSection>
       </main>

@@ -1,10 +1,5 @@
 import { apiRequest } from '@/api/api-client'
-import type {
-  BacktestRequest,
-  JobAcceptedDto,
-  RunsQuery,
-  RunSummaryDto,
-} from '@/types/backtesting'
+import type { BacktestRequest, JobAcceptedDto, RunsQuery, RunSummaryDto} from '@/types/backtesting'
 
 export function createBacktest(request: BacktestRequest) {
   return apiRequest<JobAcceptedDto>('/backtests', {
@@ -16,10 +11,7 @@ export function createBacktest(request: BacktestRequest) {
   })
 }
 
-export function getRuns(
-  query: RunsQuery,
-  signal?: AbortSignal,
-) {
+export function getRuns(query: RunsQuery, signal?: AbortSignal) {
   const parameters = new URLSearchParams({
     skip: String(query.skip),
     take: String(query.take),

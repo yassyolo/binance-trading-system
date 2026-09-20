@@ -1,15 +1,5 @@
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from '@tanstack/react-query'
-
-import {
-  acknowledgeAlert,
-  getAlerts,
-  getAuditEvents,
-  getComponentHealth,
-} from '@/features/operations/operations.api'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { acknowledgeAlert, getAlerts, getAuditEvents, getAuditFilterOptions, getComponentHealth} from '@/features/operations/operations.api'
 import type { AuditQuery } from '@/types/operations'
 
 export function useComponentHealth() {
@@ -52,5 +42,14 @@ export function useAuditEvents(query: AuditQuery) {
     queryKey: ['dashboard', 'audit', query],
     queryFn: ({ signal }) =>
       getAuditEvents(query, signal),
+  })
+}
+
+
+export function useAuditFilterOptions() {
+  return useQuery({
+    queryKey: ['dashboard', 'audit', 'filter-options'],
+    queryFn: ({ signal }) => getAuditFilterOptions(signal),
+    staleTime: 60_000,
   })
 }

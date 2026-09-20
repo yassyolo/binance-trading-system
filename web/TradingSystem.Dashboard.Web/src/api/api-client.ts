@@ -1,10 +1,6 @@
 import { apiConfig } from '@/api/api-config'
 import { ApiError } from '@/api/api-error'
-import {
-  clearAccessToken,
-  getAccessToken,
-  notifyAuthenticationExpired,
-} from '@/api/auth-token'
+import { clearAccessToken, getAccessToken, notifyAuthenticationExpired} from '@/api/auth-token'
 import type { ProblemDetails } from '@/api/problem-details'
 
 interface ApiRequestOptions extends RequestInit {
@@ -26,10 +22,7 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
   if (token)
     requestHeaders.set('Authorization', `Bearer ${token}`)
 
-  const response = await fetch(`${apiConfig.baseUrl}${path}`, {
-    ...requestInit,
-    headers: requestHeaders,
-  })
+  const response = await fetch(`${apiConfig.baseUrl}${path}`, {...requestInit, headers: requestHeaders})
 
   const responseCorrelationId = response.headers.get('X-Correlation-ID') ?? correlationId
 

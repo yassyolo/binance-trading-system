@@ -1,27 +1,13 @@
 import { RefreshCcw } from 'lucide-react'
-
 import { Button } from '@/components/ui/Button'
-import {
-  DataTable,
-  type DataTableColumn,
-} from '@/components/ui/DataTable'
+import { DataTable, type DataTableColumn } from '@/components/ui/DataTable'
 import { EmptyState } from '@/components/ui/EmptyState'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
-import {
-  money,
-  percent,
-  pnlClass,
-  runStatusTone,
-  score,
-  utcDate,
-} from '@/features/backtests/backtest-formatters'
+import { money, percent,  pnlClass, runStatusTone, score, utcDate } from '@/features/backtests/backtest-formatters'
 import { useRuns } from '@/features/backtests/backtests.queries'
-import type {
-  RunsQuery,
-  RunSummaryDto,
-} from '@/types/backtesting'
+import type { RunsQuery, RunSummaryDto } from '@/types/backtesting'
 
 const columns: DataTableColumn<RunSummaryDto>[] = [
   {
@@ -29,10 +15,7 @@ const columns: DataTableColumn<RunSummaryDto>[] = [
     header: 'Run',
     render: (run) => (
       <div className="max-w-[190px]">
-        <p
-          className="truncate font-mono text-xs text-[var(--color-text-primary)]"
-          title={run.runId}
-        >
+        <p className="truncate font-mono text-xs text-[var(--color-text-primary)]" title={run.runId}>
           {run.runId}
         </p>
         <p className="mt-1 text-xs text-[var(--color-text-muted)]">
@@ -140,9 +123,7 @@ export function BacktestRunsTable({
 
   const backtestRuns =
     runs.data?.filter(
-      (run) =>
-        run.runType.toLowerCase().includes('backtest') ||
-        !run.runType.toLowerCase().includes('optimization'),
+      (run) => run.runType.toLowerCase() === 'backtest',
     ) ?? []
 
   if (runs.isPending) {
@@ -225,10 +206,7 @@ export function BacktestRunsTable({
           <Button
             size="sm"
             onClick={onNext}
-            disabled={
-              runs.isFetching ||
-              (runs.data?.length ?? 0) < query.take
-            }
+            disabled={runs.isFetching || (runs.data?.length ?? 0) < query.take}
           >
             Next
           </Button>

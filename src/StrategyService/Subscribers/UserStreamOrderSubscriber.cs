@@ -18,19 +18,20 @@ namespace StrategyService.Subscribers;
 
 public sealed class UserStreamOrderSubscriber(
     IConnectionMultiplexer redis,
-    IEnumerable<IBotOrderEventHandler> handlers,
+    IEnumerable<IBotOrderEventHandler> orderEventHandlers,
     IEventDeduplicationStore eventDeduplication,
-    ITradingPipelineRecorder pipelineRecorder,
+    ITradingPipelineRecorder history,
     IHistoricalEventSink historicalEvents,
     TradingMetrics metrics,
     ITradingEnvironmentProvider environment,
     IBotRuntimeConfigurationProvider configProvider,
     LivePositionLifecycleRecorder positionLifecycle,
-    ILogger<UserStreamOrderSubscriber> logger) : BackgroundService
+    ILogger<UserStreamOrderSubscriber> logger) 
+    : BackgroundService
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
 
-    private readonly IReadOnlyDictionary<string, IBotOrderEventHandler> _handlers = handlers.ToDictionary(x => x.BotName, StringComparer.OrdinalIgnoreCase);
+    private readonly IReadOnlyDictionary<string, IBotOrderEventHandler> _handlers = orderEventHandlers.ToDictionary(x => x.BotName, StringComparer.OrdinalIgnoreCase);
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -105,10 +106,8 @@ public sealed class UserStreamOrderSubscriber(
                 return;
 
             var order = binance.TryGetProperty("_options", out var node)
-                ? node
-                : binance.TryGetProperty("ao", out node)
-                    ? node
-                    : binance;
+                ? node : binance.TryGetProperty("ao", out node)
+                ? node : binance;
 
             var clientId = GetString(order, "c")
                            ?? GetString(order, "clientOrderId")
@@ -139,7 +138,7 @@ public sealed class UserStreamOrderSubscriber(
 
             metrics.OrderEvents.WithLabels(bot, symbol, role, status ?? "unknown").Inc();
 
-            await pipelineRecorder.RecordOrderEventAsync(new OrderEventHistoryRecord(
+            await history.RecordOrderEventAsync(new OrderEventHistoryRecord(
                 key,
                 bot,
                 shortId,
@@ -197,11 +196,11 @@ public sealed class UserStreamOrderSubscriber(
         {
             throw;
         }
-        catch (Exception exception)
+        catch (Exception ex)
         {
-            metrics.ProcessingFailures.WithLabels("user_stream_order", "unknown", exception.GetType().Name).Inc();
+            metrics.ProcessingFailures.WithLabels("user_stream_order", "unknown", ex.GetType().Name).Inc();
             
-            logger.LogError(exception, "Order event processing failed.");
+            logger.LogError(ex, "Order event processing failed.");
         }
     }
 

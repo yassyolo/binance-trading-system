@@ -1,6 +1,5 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { RefreshCcw } from 'lucide-react'
-
 import { ApiError } from '@/api/api-error'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { Button } from '@/components/ui/Button'
@@ -23,6 +22,31 @@ export function AuditPage() {
     })
 
   const query = useAuditEvents(queryState)
+  const filterSource = useAuditEvents({
+    skip: 0,
+    take: 500,
+  })
+
+  const filterOptions = useMemo(() => {
+    const rows = filterSource.data ?? []
+
+    return {
+      actors: Array.from(
+        new Set(
+          rows
+            .map((event) => event.actor?.trim())
+            .filter((value): value is string => Boolean(value)),
+        ),
+      ).sort((left, right) => left.localeCompare(right)),
+      actions: Array.from(
+        new Set(
+          rows
+            .map((event) => event.action?.trim())
+            .filter((value): value is string => Boolean(value)),
+        ),
+      ).sort((left, right) => left.localeCompare(right)),
+    }
+  }, [filterSource.data])
 
   const error =
     query.error instanceof ApiError
@@ -39,25 +63,15 @@ export function AuditPage() {
       <main className="space-y-6 p-8">
         <AuditFilters
           take={take}
+          actors={filterOptions.actors}
+          actions={filterOptions.actions}
           onApply={setQueryState}
         />
 
-        <PageSection
-          title="Audit events"
-          description="Operator and Administrator access only. Sensitive values must already be redacted by the backend."
+        <PageSection title="Audit events"
           actions={
-            <Button
-              size="sm"
-              leftIcon={
-                <RefreshCcw
-                  size={14}
-                  className={
-                    query.isFetching
-                      ? 'animate-spin'
-                      : ''
-                  }
-                />
-              }
+            <Button size="sm"
+              leftIcon={<RefreshCcw size={14} className={query.isFetching ? 'animate-spin' : ''}/>}
               onClick={() => void query.refetch()}
             >
               Refresh

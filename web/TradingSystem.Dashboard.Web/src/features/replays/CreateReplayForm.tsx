@@ -1,31 +1,14 @@
-import {
-  useMemo,
-  useState,
-} from 'react'
-import type {
-  FormEvent,
-  ReactNode,
-} from 'react'
-import {
-  History,
-  Play,
-  RotateCcw,
-} from 'lucide-react'
-
+import { useMemo, useState } from 'react'
+import type { FormEvent, ReactNode } from 'react'
+import { History, Play, RotateCcw } from 'lucide-react'
 import { ApiError } from '@/api/api-error'
 import { Button } from '@/components/ui/Button'
+import { BotSelect } from '@/features/bots/BotSelect'
 import { Card } from '@/components/ui/Card'
 import { ErrorState } from '@/components/ui/ErrorState'
-import {
-  localInputValue,
-} from '@/features/replays/replay-formatters'
-import {
-  useCreateReplay,
-} from '@/features/replays/replays.queries'
-import type {
-  ReplayAcceptedDto,
-  ReplayMode,
-} from '@/types/replays'
+import { localInputValue } from '@/features/replays/replay-formatters'
+import { useCreateReplay } from '@/features/replays/replays.queries'
+import type { ReplayAcceptedDto, ReplayMode } from '@/types/replays'
 
 interface CreateReplayFormProps {
   onAccepted: (
@@ -199,7 +182,7 @@ export function CreateReplayForm({
           </div>
         </div>
 
-        <div className="mt-6 grid grid-cols-4 gap-4">
+        <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="Name">
             <input
               className={inputClass}
@@ -217,51 +200,18 @@ export function CreateReplayForm({
             <select
               className={inputClass}
               value={String(mode)}
-              onChange={(event) =>
-                setMode(
-                  event.target
-                    .value as ReplayMode,
-                )
-              }
+              onChange={(event) => setMode(event.target.value as ReplayMode)}
             >
-              <option value="Timeline">
-                Timeline
-              </option>
-              <option value="Projection">
-                Projection
-              </option>
-              <option value="StrategyComparison">
-                Strategy comparison
-              </option>
+              <option value="Timeline">Timeline</option>
             </select>
           </Field>
 
           <Field label="Bot">
-            <select
+            <BotSelect
               className={inputClass}
               value={botName}
-              onChange={(event) =>
-                setBotName(
-                  event.target.value,
-                )
-              }
-            >
-              {[
-                'BOT8011',
-                'BOT8012',
-                'BOT8013',
-                'BOT8014',
-                'BOT8015',
-                'BOT8016',
-              ].map((bot) => (
-                <option
-                  key={bot}
-                  value={bot}
-                >
-                  {bot}
-                </option>
-              ))}
-            </select>
+              onChange={setBotName}
+            />
           </Field>
 
           <Field label="Symbol">
@@ -278,7 +228,7 @@ export function CreateReplayForm({
           </Field>
         </div>
 
-        <div className="mt-4 grid grid-cols-4 gap-4">
+        <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
           <Field label="From">
             <input
               className={inputClass}
@@ -328,11 +278,7 @@ export function CreateReplayForm({
               <input
                 type="checkbox"
                 checked={stopOnError}
-                onChange={(event) =>
-                  setStopOnError(
-                    event.target.checked,
-                  )
-                }
+                onChange={(event) => setStopOnError(event.target.checked)}
               />
               Stop on error
             </span>
@@ -340,33 +286,12 @@ export function CreateReplayForm({
         </div>
 
         <div className="mt-7 flex justify-end gap-2">
-          <Button
-            leftIcon={
-              <RotateCcw
-                size={15}
-              />
-            }
-            onClick={reset}
-            disabled={
-              mutation.isPending
-            }
-          >
+          <Button leftIcon={<RotateCcw size={15}/>} onClick={reset} disabled={mutation.isPending}>
             Reset
           </Button>
 
-          <Button
-            type="submit"
-            variant="primary"
-            leftIcon={
-              <Play size={15} />
-            }
-            disabled={
-              mutation.isPending
-            }
-          >
-            {mutation.isPending
-              ? 'Queueing…'
-              : 'Start replay'}
+          <Button type="submit" variant="primary" leftIcon={<Play size={15}/>} disabled={mutation.isPending}>
+            {mutation.isPending ? 'Queueing…' : 'Start replay'}
           </Button>
         </div>
       </Card>
@@ -377,13 +302,7 @@ export function CreateReplayForm({
 const inputClass =
   'h-10 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-app)] px-3 text-sm text-[var(--color-text-primary)] outline-none transition placeholder:text-[var(--color-text-muted)] focus:border-[#454954]'
 
-function Field({
-  label,
-  children,
-}: {
-  label: string
-  children: ReactNode
-}) {
+function Field({label, children}: {label: string, children: ReactNode}) {
   return (
     <label>
       <span className="mb-2 block text-xs font-medium text-[var(--color-text-secondary)]">

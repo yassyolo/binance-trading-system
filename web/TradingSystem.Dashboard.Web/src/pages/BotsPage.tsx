@@ -27,7 +27,6 @@ export function BotsPage() {
       <main className="p-8">
         <PageSection
           title="Configured bots"
-          description="Each configuration is versioned and updated through optimistic concurrency."
           actions={
             <Button
               size="sm"

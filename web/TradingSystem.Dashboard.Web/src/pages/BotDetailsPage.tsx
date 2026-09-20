@@ -6,6 +6,7 @@ import { BotCommandHistory } from '@/features/bots/BotCommandHistory'
 import { BotCommandPanel } from '@/features/bots/BotCommandPanel'
 import { BotConfigurationForm } from '@/features/bots/BotConfigurationForm'
 import { environmentLabel } from '@/features/bots/bot-enums'
+import { utcDate } from '@/lib/formatters'
 import { useBot } from '@/features/bots/bots.queries'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
@@ -66,12 +67,7 @@ export function BotDetailsPage() {
 
           <Button
             size="sm"
-            leftIcon={
-              <RefreshCcw
-                className={query.isFetching ? 'animate-spin' : ''}
-                size={14}
-              />
-            }
+            leftIcon={<RefreshCcw className={query.isFetching ? 'animate-spin' : ''} size={14}/>}
             onClick={() => void query.refetch()}
           >
             Refresh
@@ -86,43 +82,27 @@ export function BotDetailsPage() {
                 <p className="text-sm font-semibold text-[var(--color-warning)]">
                   Configuration saved — restart required
                 </p>
-                <p className="mt-1 text-xs leading-5 text-[var(--color-text-secondary)]">
-                  At least one persisted setting requires a service restart before it becomes active.
-                </p>
               </div>
             </div>
           </Card>
         )}
 
-        <div className="grid grid-cols-4 gap-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <SummaryCard label="Environment" value={environmentLabel(bot.environment)} />
           <SummaryCard label="Signal source" value={bot.signalSource} />
           <SummaryCard label="Version" value={String(bot.version)} />
-          <SummaryCard
-            label="Last updated"
-            value={formatDate(bot.updatedAtUtc)}
-            helper={`by ${bot.updatedBy}`}
-          />
+          <SummaryCard label="Last updated" value={utcDate(bot.updatedAtUtc)} helper={`by ${bot.updatedBy}`}/>
         </div>
 
-        <PageSection
-          title="Runtime controls"
-          description="State-changing commands are persisted and processed asynchronously."
-        >
+        <PageSection title="Runtime controls" description="State-changing commands are persisted and processed asynchronously.">
           <BotCommandPanel botName={bot.botName} />
         </PageSection>
 
-        <PageSection
-          title="Configuration"
-          description="PUT replaces the full editable configuration using the current version."
-        >
+        <PageSection title="Configuration">
           <BotConfigurationForm configuration={bot} />
         </PageSection>
 
-        <PageSection
-          title="Command history"
-          description="Recent queued and processed runtime commands."
-        >
+        <PageSection title="Command history">
           <BotCommandHistory botName={bot.botName} />
         </PageSection>
       </main>
@@ -130,15 +110,7 @@ export function BotDetailsPage() {
   )
 }
 
-function SummaryCard({
-  label,
-  value,
-  helper,
-}: {
-  label: string
-  value: string
-  helper?: string
-}) {
+function SummaryCard({label, value, helper}: {label: string, value: string, helper?: string}) {
   return (
     <Card className="p-5">
       <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-[var(--color-text-muted)]">
@@ -152,18 +124,4 @@ function SummaryCard({
       )}
     </Card>
   )
-}
-
-function formatDate(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
 }
