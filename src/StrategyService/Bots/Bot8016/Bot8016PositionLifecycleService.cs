@@ -53,6 +53,49 @@ public sealed class Bot8016PositionLifecycleService(
         await positionStore.SaveAsync(position, ct);
     }
 
+    public async Task HandleSlTriggeredAsync(string shortId, CancellationToken ct)
+    {
+        if (await IsPaperAsync(ct))
+            return;
+
+        var position = await positionStore.GetAsync(_options.BotName, shortId, ct);
+        if (position is null || position.Closed)
+            return;
+
+        position.SlStatus = "FILLED";
+        position.Stop3Pending = false;
+        position.ProtectiveActive = false;
+        position.UpdatedAtUtc = clock.UtcNow;
+        position.MarkClosed("STOP_LOSS", clock.UtcNow);
+
+        await positionStore.SaveAsync(position, ct);
+
+        logger.LogInformation(
+            "BOT8016 position closed by stop loss. ShortId = {ShortId}, Symbol = {Symbol}, Side = {Side}",
+            position.ShortId, position.Symbol, position.Side);
+    }
+
+    public async Task HandleStop3TriggeredAsync(string shortId, CancellationToken ct)
+    {
+        if (await IsPaperAsync(ct))
+            return;
+
+        var position = await positionStore.GetAsync(_options.BotName, shortId, ct);
+        if (position is null || position.Closed)
+            return;
+
+        position.Stop3Pending = false;
+        position.ProtectiveActive = false;
+        position.UpdatedAtUtc = clock.UtcNow;
+        position.MarkClosed("STOP3", clock.UtcNow);
+
+        await positionStore.SaveAsync(position, ct);
+
+        logger.LogInformation(
+            "BOT8016 position closed by STOP3. ShortId = {ShortId}, Symbol = {Symbol}, Side = {Side}",
+            position.ShortId, position.Symbol, position.Side);
+    }
+
     public async Task TryCreateStop3AfterBreakoutAsync(decimal oneMinuteClose, CancellationToken cancellationToken)
     {
         if (await IsPaperAsync(cancellationToken))
@@ -64,8 +107,8 @@ public sealed class Bot8016PositionLifecycleService(
         var positions = await positionStore.GetAllAsync(_options.BotName, cancellationToken);
         foreach (var position in positions)
         {
-            if (position.Closed || !position.TpExecuted || position.HighReached ||
-                position.RemainingQuantity <= 0 || !position.Stop3Pending)
+            if (position.Closed || !position.TpExecuted || position.HighReached
+                || position.RemainingQuantity <= 0 || !position.Stop3Pending)
             {
                 continue;
             }
@@ -108,7 +151,7 @@ public sealed class Bot8016PositionLifecycleService(
             {
                 await telegram.SendAsync(
                     $"🛡️ {_options.BotName} STOP3 created after breakout" +
-                    $"ID: {latest.ShortId} Side: { latest.Side} Close: { oneMinuteClose} STOP3: { latest.Stop3Current}",
+                    $"ID: {latest.ShortId} Side: {latest.Side} Close: {oneMinuteClose} STOP3: {latest.Stop3Current}",
                     cancellationToken);
             }
             catch (Exception exception)
@@ -146,9 +189,11 @@ public sealed class Bot8016PositionLifecycleService(
                 continue;
 
             await commonOrders.CloseAsync(position, cancellationToken);
+
             position.MarkClosed(
                 position.Side == PositionSide.Long ? "EXIT_1M_BELOW_TEETH" : "EXIT_1M_ABOVE_TEETH",
                 clock.UtcNow);
+
             await positionStore.SaveAsync(position, cancellationToken);
 
             logger.LogInformation(

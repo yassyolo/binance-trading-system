@@ -15,7 +15,7 @@ x-trading-env: &trading-env
   Redis__AbortOnConnectFail: "false"
   ConnectionStrings__TradingDatabase: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
   TradingHistory__ConnectionStringName: TradingDatabase
-  ServiceHeartbeat__Environment: ${SERVICE_ENVIRONMENT:-SynologyDemo}
+  ServiceHeartbeat__Environment: ${SERVICE_ENVIRONMENT:-Demo}
 
 services:
   postgres:
@@ -34,6 +34,8 @@ services:
       retries: 10
     networks:
       - trading-net
+    ports:
+      - "127.0.0.1:15432:5432"
 
   redis:
     image: redis:7-alpine
@@ -48,6 +50,8 @@ services:
       retries: 10
     networks:
       - trading-net
+    ports:
+    - "127.0.0.1:16379:6379"
 
 
   market-data:
@@ -88,8 +92,6 @@ services:
       dockerfile: src/StrategyService/Dockerfile
     environment:
       <<: *trading-env  
-      SignalGeneration__Bots__BOT8013__Mode: "InternalShadow" 
-      TradingEnvironment__EnvironmentName: ${TRADING_ENVIRONMENT:-Paper}
       Reconciliation__AutoHealStaleLocalPositions: "true"
       Reconciliation__AutoHealProtectiveOrders: "false"
       BinanceFutures__BaseUrl: ${BINANCE_FUTURES_BASE_URL}
@@ -161,7 +163,7 @@ services:
       Authentication__AdminPasswordHash: ${DASHBOARD_ADMIN_PASSWORD_HASH}
       Authentication__TokenLifetimeHours: ${DASHBOARD_TOKEN_LIFETIME_HOURS:-12}
       Cors__Origins__0: ${DASHBOARD_ORIGIN}
-      ServiceHeartbeat__Environment: ${SERVICE_ENVIRONMENT:-SynologyDemo}
+      ServiceHeartbeat__Environment: ${SERVICE_ENVIRONMENT:-Demo}
       Deployment__UseHttpsRedirection: "false"
     depends_on:
       postgres:
@@ -197,8 +199,8 @@ services:
       context: .
       dockerfile: src/TradingViewWebhookService/Dockerfile
     environment:
-      TradingView__Bots__BOT8012__Enabled: "true"
-      TradingView__Bots__BOT8012__Symbol: "BTCUSDC"
+      TradingView__Bots__BOT8011__Enabled: "true"
+      TradingView__Bots__BOT8011__Symbol: "BTCUSDC"
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
       Redis__ConnectionString: redis:6379

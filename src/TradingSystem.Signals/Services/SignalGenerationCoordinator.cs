@@ -3,13 +3,13 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TradingSystem.BotRuntime.Configuration.Contracts;
 using TradingSystem.Observability.Environment;
 using TradingSystem.Observability.Pipeline;
 using TradingSystem.Signals.Abstractions;
 using TradingSystem.Signals.Configuration;
 using TradingSystem.Signals.Contracts;
 using TradingSystem.Signals.Models;
-using TradingSystem.Signals.Models.Enums;
 
 namespace TradingSystem.Signals.Services;
 
@@ -19,6 +19,7 @@ public sealed class SignalGenerationCoordinator(
     IDistributedSignalThrottleStore signalThrottle,
     ITradingPipelineRecorder history,
     ITradingEnvironmentProvider environment,
+    IBotRuntimeConfigurationProvider configurations,
     IOptions<SignalGenerationOptions> options,
     ILogger<SignalGenerationCoordinator> logger)
     : ISignalGenerationCoordinator
@@ -31,8 +32,10 @@ public sealed class SignalGenerationCoordinator(
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .Select(s => new { Symbol = s, Generator = g }))
             .GroupBy(i => i.Symbol, StringComparer.OrdinalIgnoreCase)
-            .ToDictionary(g => g.Key, g => g.Select(i => i.Generator).Distinct().ToArray(),
-            StringComparer.OrdinalIgnoreCase);
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(i => i.Generator).Distinct().ToArray(),
+                StringComparer.OrdinalIgnoreCase);
 
     private readonly SignalGenerationOptions _options = options.Value;
     private readonly ConcurrentDictionary<string, DateTime> _processedSignalIds = new(StringComparer.OrdinalIgnoreCase);
@@ -50,13 +53,24 @@ public sealed class SignalGenerationCoordinator(
         {
             ct.ThrowIfCancellationRequested();
 
-            if (!_options.Bots.TryGetValue(generator.BotName, out var botOptions) 
-                || !botOptions.Enabled
-                || botOptions.Mode == SignalGenerationMode.TradingViewOnly)
+            if (!_options.Bots.TryGetValue(generator.BotName, out var botOptions)
+                || !botOptions.Enabled)
                 continue;
 
-            if (!botOptions.Symbol.Equals(snapshot.Symbol, StringComparison.OrdinalIgnoreCase) 
+            if (!botOptions.Symbol.Equals(snapshot.Symbol, StringComparison.OrdinalIgnoreCase)
                 || !botOptions.Interval.Equals(snapshot.Interval, StringComparison.OrdinalIgnoreCase))
+                continue;
+
+            var runtimeConfig = await configurations.GetAsync(generator.BotName, ct);
+            if (runtimeConfig is null)
+            {
+                logger.LogWarning(
+                    "Internal signal generation skipped because runtime configuration was not found. Bot = {Bot}",
+                    generator.BotName);
+                continue;
+            }
+
+            if (!runtimeConfig.SignalSource.Equals("Internal", StringComparison.OrdinalIgnoreCase))
                 continue;
 
             var signal = await generator.GenerateAsync(snapshot, ct);
@@ -65,7 +79,10 @@ public sealed class SignalGenerationCoordinator(
 
             ValidateGeneratedSignal(generator, snapshot, signal);
 
-            signal = signal with { SignalId = BuildDeterministicSignalId(generator, snapshot, signal) };
+            signal = signal with
+            {
+                SignalId = BuildDeterministicSignalId(generator, snapshot, signal)
+            };
 
             if (!_processedSignalIds.TryAdd(signal.SignalId, snapshot.CandleCloseTimeUtc))
                 continue;
@@ -73,20 +90,19 @@ public sealed class SignalGenerationCoordinator(
             try
             {
                 var minimumInterval = TimeSpan.FromSeconds(botOptions.MinimumSecondsBetweenGeneratedSignals);
-                var acquired = await signalThrottle.TryAcquireAsync(signal.BotName, signal.Symbol, signal.Action, signal.GeneratedAtUtc, minimumInterval, ct);
+                var acquired = await signalThrottle.TryAcquireAsync(
+                    signal.BotName,
+                    signal.Symbol,
+                    signal.Action,
+                    signal.GeneratedAtUtc,
+                    minimumInterval,
+                    ct);
+
                 if (!acquired)
                     continue;
 
-                await RecordSignalWithRetryAsync(signal, ct);
-
-                if (botOptions.Mode is SignalGenerationMode.InternalLive)
-                {
-                    await publisher.PublishAsync(signal, ct);
-                }
-                else
-                {
-                    logger.LogInformation("Shadow signal recorded. Bot = {Bot} Side = {Side} Symbol = {Symbol}", signal.BotName, signal.Action, signal.Symbol);
-                }
+                await RecordSignalWithRetryAsync(signal, runtimeConfig.Environment, ct);
+                await publisher.PublishAsync(signal, ct);
             }
             catch
             {
@@ -96,7 +112,10 @@ public sealed class SignalGenerationCoordinator(
         }
     }
 
-    private async Task RecordSignalWithRetryAsync(GeneratedTradingSignal signal, CancellationToken ct)
+    private async Task RecordSignalWithRetryAsync(
+        GeneratedTradingSignal signal,
+        string? runtimeEnvironment,
+        CancellationToken ct)
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
         var attempt = 0;
@@ -108,6 +127,10 @@ public sealed class SignalGenerationCoordinator(
 
             try
             {
+                var resolvedEnvironment = !string.IsNullOrWhiteSpace(runtimeEnvironment)
+                    ? runtimeEnvironment.Trim()
+                    : environment.EnvironmentName;
+
                 await history.RecordSignalAsync(new(
                     signal.SignalId,
                     signal.BotName,
@@ -115,7 +138,7 @@ public sealed class SignalGenerationCoordinator(
                     signal.Symbol,
                     signal.Action,
                     signal.Source,
-                    environment.EnvironmentName,
+                    resolvedEnvironment,
                     signal.GeneratedAtUtc,
                     signal.Price,
                     signal.CandleOpenTimeUtc,
@@ -123,7 +146,7 @@ public sealed class SignalGenerationCoordinator(
                     signal.Reason,
                     null,
                     signal.Metadata), ct);
-               
+
                 return;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -140,7 +163,12 @@ public sealed class SignalGenerationCoordinator(
                 if (delay > remaining)
                     delay = remaining;
 
-                logger.LogWarning(ex, "Signal history persistence failed. SignalId = {SignalId}, Attempt = {Attempt}. Retrying in {Delay}.", signal.SignalId, attempt, delay);
+                logger.LogWarning(
+                    ex,
+                    "Signal history persistence failed. SignalId = {SignalId}, Attempt = {Attempt}. Retrying in {Delay}.",
+                    signal.SignalId,
+                    attempt,
+                    delay);
 
                 await Task.Delay(delay, ct);
             }
@@ -158,7 +186,10 @@ public sealed class SignalGenerationCoordinator(
         }
     }
 
-    private static string BuildDeterministicSignalId(ITradingSignalGenerator generator, MarketIndicatorSnapshot snapshot, GeneratedTradingSignal signal)
+    private static string BuildDeterministicSignalId(
+        ITradingSignalGenerator generator,
+        MarketIndicatorSnapshot snapshot,
+        GeneratedTradingSignal signal)
     {
         var identity = string.Join(
             '|',
@@ -171,25 +202,33 @@ public sealed class SignalGenerationCoordinator(
             signal.Action.Trim().ToUpperInvariant());
 
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(identity));
-        
+
         return Convert.ToHexString(hash.AsSpan(0, 16)).ToLowerInvariant();
     }
 
-    private static void ValidateGeneratedSignal(ITradingSignalGenerator generator, MarketIndicatorSnapshot snapshot, GeneratedTradingSignal signal)
+    private static void ValidateGeneratedSignal(
+        ITradingSignalGenerator generator,
+        MarketIndicatorSnapshot snapshot,
+        GeneratedTradingSignal signal)
     {
         if (!signal.BotName.Equals(generator.BotName, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Generator '{generator.BotName}' produced signal for bot '{signal.BotName}'.");
+            throw new InvalidOperationException(
+                $"Generator '{generator.BotName}' produced signal for bot '{signal.BotName}'.");
 
         if (!signal.Symbol.Equals(snapshot.Symbol, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Generator '{generator.BotName}' produced signal for symbol '{signal.Symbol}' while processing '{snapshot.Symbol}'.");
+            throw new InvalidOperationException(
+                $"Generator '{generator.BotName}' produced signal for symbol '{signal.Symbol}' while processing '{snapshot.Symbol}'.");
 
         if (!signal.Interval.Equals(snapshot.Interval, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"Generator '{generator.BotName}' produced interval '{signal.Interval}' while processing '{snapshot.Interval}'.");
+            throw new InvalidOperationException(
+                $"Generator '{generator.BotName}' produced interval '{signal.Interval}' while processing '{snapshot.Interval}'.");
 
         if (string.IsNullOrWhiteSpace(signal.SignalId))
-            throw new InvalidOperationException($"Generator '{generator.BotName}' produced an empty signal id.");
+            throw new InvalidOperationException(
+                $"Generator '{generator.BotName}' produced an empty signal id.");
 
         if (signal.Price <= 0)
-            throw new InvalidOperationException($"Generator '{generator.BotName}' produced a non-positive signal price.");
+            throw new InvalidOperationException(
+                $"Generator '{generator.BotName}' produced a non-positive signal price.");
     }
 }

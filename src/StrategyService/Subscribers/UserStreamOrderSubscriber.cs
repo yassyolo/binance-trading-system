@@ -26,12 +26,13 @@ public sealed class UserStreamOrderSubscriber(
     ITradingEnvironmentProvider environment,
     IBotRuntimeConfigurationProvider configProvider,
     LivePositionLifecycleRecorder positionLifecycle,
-    ILogger<UserStreamOrderSubscriber> logger) 
+    ILogger<UserStreamOrderSubscriber> logger)
     : BackgroundService
 {
     private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
 
-    private readonly IReadOnlyDictionary<string, IBotOrderEventHandler> _handlers = orderEventHandlers.ToDictionary(x => x.BotName, StringComparer.OrdinalIgnoreCase);
+    private readonly IReadOnlyDictionary<string, IBotOrderEventHandler> _handlers =
+        orderEventHandlers.ToDictionary(x => x.BotName, StringComparer.OrdinalIgnoreCase);
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -53,9 +54,8 @@ public sealed class UserStreamOrderSubscriber(
                 });
 
                 subscribed = true;
-                
                 logger.LogInformation("Subscribed to user-stream orders. Channel = {Channel}", channel);
-               
+
                 await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -64,11 +64,15 @@ public sealed class UserStreamOrderSubscriber(
             }
             catch (RedisException redisEx)
             {
-                logger.LogWarning(redisEx, "Could not subscribe to user-stream orders because Redis is unavailable. Channel = {Channel}. Retrying.", channel);
+                logger.LogWarning(redisEx,
+                    "Could not subscribe to user-stream orders because Redis is unavailable. Channel = {Channel}. Retrying.",
+                    channel);
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "User-stream order subscription failed. Channel = {Channel}. Retrying.", channel);
+                logger.LogError(ex,
+                    "User-stream order subscription failed. Channel = {Channel}. Retrying.",
+                    channel);
             }
             finally
             {
@@ -80,7 +84,9 @@ public sealed class UserStreamOrderSubscriber(
                     }
                     catch (Exception ex)
                     {
-                        logger.LogWarning(ex, "Could not unsubscribe cleanly from user-stream order channel {Channel}", channel);
+                        logger.LogWarning(ex,
+                            "Could not unsubscribe cleanly from user-stream order channel {Channel}",
+                            channel);
                     }
                 }
             }
@@ -96,7 +102,7 @@ public sealed class UserStreamOrderSubscriber(
         try
         {
             using var doc = JsonDocument.Parse(raw);
-            
+
             var binance = doc.RootElement.TryGetProperty("binance", out var wrapper)
                 ? wrapper
                 : doc.RootElement;
@@ -105,18 +111,27 @@ public sealed class UserStreamOrderSubscriber(
             if (eventType is not ("ORDER_TRADE_UPDATE" or "ALGO_UPDATE"))
                 return;
 
-            var order = binance.TryGetProperty("_options", out var node)
-                ? node : binance.TryGetProperty("ao", out node)
-                ? node : binance;
+            var order = binance.TryGetProperty("o", out var node)
+                ? node
+                : binance.TryGetProperty("ao", out node)
+                    ? node
+                    : binance;
 
             var clientId = GetString(order, "c")
                            ?? GetString(order, "clientOrderId")
                            ?? GetString(order, "clientAlgoId")
                            ?? GetString(order, "caid");
 
-            if (!BinanceClientOrderId.TryParse(clientId, out var bot, out var role, out var shortId) 
+            if (!BinanceClientOrderId.TryParse(clientId, out var bot, out var role, out var shortId)
                 || !_handlers.TryGetValue(bot, out var handler))
+            {
+                logger.LogDebug(
+                    "Ignored Binance order event because client id is not owned by a registered bot. EventType = {EventType}, ClientId = {ClientId}",
+                    eventType,
+                    clientId);
+
                 return;
+            }
 
             var status = GetString(order, "X")
                          ?? GetString(order, "orderStatus")
@@ -127,16 +142,26 @@ public sealed class UserStreamOrderSubscriber(
                           ?? GetString(order, "orderId")
                           ?? GetString(order, "algoId");
 
-            var symbol = GetString(order, "s") ?? "unknown";
+            var symbol = GetString(order, "s")
+                         ?? GetString(order, "symbol")
+                         ?? "unknown";
+
             var quantity = GetDecimal(order, "q");
             var executed = GetDecimal(order, "z");
             var price = GetDecimal(order, "p");
-           
-            var key = $"{eventType}:{orderId}:{clientId}:{status}:{executed.ToString(CultureInfo.InvariantCulture)}";
+            var normalizedStatus = status?.ToUpperInvariant();
+
+            var key = $"{eventType}:{orderId}:{clientId}:{normalizedStatus}:{executed.ToString(CultureInfo.InvariantCulture)}";
             if (!await eventDeduplication.TryBeginAsync(key, TimeSpan.FromHours(24), ct))
                 return;
 
-            metrics.OrderEvents.WithLabels(bot, symbol, role, status ?? "unknown").Inc();
+            logger.LogInformation(
+                "Processing Binance order event. EventType = {EventType}, Bot = {Bot}, Role = {Role}, ShortId = {ShortId}, Status = {Status}, Executed = {Executed}",
+                eventType, bot, role, shortId, normalizedStatus, executed);
+
+            metrics.OrderEvents.WithLabels(bot, symbol, role, normalizedStatus ?? "unknown").Inc();
+
+            var resolvedEnvironment = await ResolveEnvironmentAsync(bot, ct);
 
             await history.RecordOrderEventAsync(new OrderEventHistoryRecord(
                 key,
@@ -145,10 +170,10 @@ public sealed class UserStreamOrderSubscriber(
                 clientId,
                 orderId,
                 role,
-                status,
+                normalizedStatus,
                 GetString(order, "S"),
                 symbol,
-                await ResolveEnvironmentAsync(bot, ct),
+                resolvedEnvironment,
                 DateTime.UtcNow,
                 price,
                 quantity,
@@ -159,7 +184,7 @@ public sealed class UserStreamOrderSubscriber(
                 Guid.NewGuid(),
                 HistoricalEventType.OrderUpdate,
                 DateTime.UtcNow,
-                await ResolveEnvironmentAsync(bot, ct),
+                resolvedEnvironment,
                 key,
                 bot,
                 null,
@@ -167,7 +192,7 @@ public sealed class UserStreamOrderSubscriber(
                 shortId,
                 orderId,
                 GetString(order, "S"),
-                status,
+                normalizedStatus,
                 price,
                 quantity,
                 null,
@@ -181,16 +206,16 @@ public sealed class UserStreamOrderSubscriber(
                 },
                 raw), ct);
 
-            if (role == "TP" && status?.Equals("FILLED", StringComparison.OrdinalIgnoreCase) == true)
+            if (role == "TP" && normalizedStatus == "FILLED")
                 await handler.HandleTpFilledAsync(shortId, executed, ct);
-            else if (role == "TP" && status is "CANCELED" or "EXPIRED" or "REJECTED")
-                await handler.HandleTpTerminalAsync(shortId, status, ct);
-            else if (role == "SL" && IsTriggered(status))
+            else if (role == "TP" && normalizedStatus is "CANCELED" or "EXPIRED" or "REJECTED")
+                await handler.HandleTpTerminalAsync(shortId, normalizedStatus, ct);
+            else if (role == "SL" && IsTriggered(normalizedStatus))
                 await handler.HandleSlTriggeredAsync(shortId, ct);
-            else if (role is "S3" or "STOP3" && IsTriggered(status))
+            else if (role is "S3" or "STOP3" && IsTriggered(normalizedStatus))
                 await handler.HandleStop3TriggeredAsync(shortId, ct);
 
-            await positionLifecycle.RecordClosedAsync(bot, shortId, status, ct);
+            await positionLifecycle.RecordClosedAsync(bot, shortId, normalizedStatus, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -199,7 +224,6 @@ public sealed class UserStreamOrderSubscriber(
         catch (Exception ex)
         {
             metrics.ProcessingFailures.WithLabels("user_stream_order", "unknown", ex.GetType().Name).Inc();
-            
             logger.LogError(ex, "Order event processing failed.");
         }
     }
@@ -224,8 +248,8 @@ public sealed class UserStreamOrderSubscriber(
             : null;
 
     private static decimal GetDecimal(JsonElement element, string property) =>
-        element.TryGetProperty(property, out var value) &&
-        decimal.TryParse(value.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var number)
+        element.TryGetProperty(property, out var value)
+        && decimal.TryParse(value.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var number)
             ? number
             : 0m;
 
@@ -236,6 +260,6 @@ public sealed class UserStreamOrderSubscriber(
             await Task.Delay(RetryDelay, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {}
+        { }
     }
 }

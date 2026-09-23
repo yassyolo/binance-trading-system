@@ -125,6 +125,7 @@ public sealed class DashboardApiFactory
         Replays
             .Setup(x => x.QueryAsync(
                 It.IsAny<TradingSystem.ReplayEngine.Models.Enums.ReplayJobStatus?>(),
+                It.IsAny<string>(),
                 It.IsAny<int>(),
                 It.IsAny<int>(),
                 It.IsAny<CancellationToken>()))

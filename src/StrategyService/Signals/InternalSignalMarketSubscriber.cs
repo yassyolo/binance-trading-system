@@ -38,7 +38,8 @@ public sealed class InternalSignalMarketSubscriber(
     ];
 
     private readonly ConcurrentDictionary<MarketKey, JoinedState> _states = new();
-    private readonly HashSet<MarketKey> _markets = options.Value.Bots.Where(x => x.Value.Enabled && x.Value.Mode != SignalGenerationMode.TradingViewOnly)
+    private readonly HashSet<MarketKey> _markets = options.Value.Bots
+        .Where(x => x.Value.Enabled)
         .Select(x => new MarketKey(NormalizeSymbol(x.Value.Symbol), NormalizeInterval(x.Value.Interval)))
         .ToHashSet();
 
@@ -56,52 +57,52 @@ public sealed class InternalSignalMarketSubscriber(
         foreach (var market in _markets)
         {
             var channel = RedisChannel.Literal(RedisChannels.Kline(market.Interval, market.Symbol));
-           
+
             await subscriber.SubscribeAsync(channel, async (_, value) =>
             {
                 if (!value.HasValue || ct.IsCancellationRequested)
                     return;
-               
+
                 await ProcessCandleSafelyAsync(value.ToString(), ct);
             });
-            
+
             subscriptions.Add(channel);
         }
 
         foreach (var indicatorName in new[] { "alligator_ma", "bb" })
         {
             var channel = RedisChannel.Literal(RedisChannels.Indicator(indicatorName));
-           
+
             await subscriber.SubscribeAsync(channel, async (_, value) =>
             {
-                if (!value.HasValue || ct.IsCancellationRequested) 
+                if (!value.HasValue || ct.IsCancellationRequested)
                     return;
-                
+
                 await ProcessIndicatorSafelyAsync(value.ToString(), ct);
             });
-            
+
             subscriptions.Add(channel);
         }
 
-        logger.LogInformation("Internal signal market subscriber started. Markets = {Markets}; Channels = {Channels}", string.Join(", ", _markets.Select(x => $"{x.Symbol}:{x.Interval}")),  string.Join(", ", subscriptions));
+        logger.LogInformation("Internal signal market subscriber started. Markets = {Markets}; Channels = {Channels}", string.Join(", ", _markets.Select(x => $"{x.Symbol}:{x.Interval}")), string.Join(", ", subscriptions));
 
         try
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {}
+        { }
         finally
         {
             foreach (var channel in subscriptions)
             {
-                try 
-                { 
-                    await subscriber.UnsubscribeAsync(channel); 
+                try
+                {
+                    await subscriber.UnsubscribeAsync(channel);
                 }
-                catch (Exception ex) 
-                { 
-                    logger.LogWarning(ex, "Could not unsubscribe from {Channel}", channel); 
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Could not unsubscribe from {Channel}", channel);
                 }
             }
         }
@@ -112,20 +113,20 @@ public sealed class InternalSignalMarketSubscriber(
         try
         {
             var candle = JsonSerializer.Deserialize<ClosedKlineMessage>(raw, JsonDefaults.Messaging);
-            if (candle is null) 
+            if (candle is null)
                 return;
 
             var key = new MarketKey(NormalizeSymbol(candle.Symbol), NormalizeInterval(candle.Interval));
-            if (!_markets.Contains(key)) 
+            if (!_markets.Contains(key))
                 return;
-           
-            if (!TryParseCandle(candle, out _, out _, out _, out _, out _)) 
+
+            if (!TryParseCandle(candle, out _, out _, out _, out _, out _))
                 return;
 
             var state = _states.GetOrAdd(key, _ => new JoinedState());
-            
+
             await state.Gate.WaitAsync(ct);
-            
+
             try
             {
                 if (state.CandleCloseTime != candle.CloseTime)
@@ -135,7 +136,7 @@ public sealed class InternalSignalMarketSubscriber(
                 }
 
                 state.Candle = candle;
-               
+
                 await TryDispatchAsync(key, state, ct);
             }
             finally
@@ -143,13 +144,13 @@ public sealed class InternalSignalMarketSubscriber(
                 state.Gate.Release();
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) 
-        { 
-            throw; 
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
         }
-        catch (Exception ex) 
-        { 
-            logger.LogError(ex, "Internal signal candle processing failed."); 
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Internal signal candle processing failed.");
         }
     }
 
@@ -158,7 +159,7 @@ public sealed class InternalSignalMarketSubscriber(
         try
         {
             var snapshot = JsonSerializer.Deserialize<IndicatorSnapshotMessage>(raw, JsonDefaults.Messaging);
-            if (snapshot is null) 
+            if (snapshot is null)
                 return;
 
             var key = new MarketKey(NormalizeSymbol(snapshot.Symbol), NormalizeInterval(snapshot.Timeframe));
@@ -166,9 +167,9 @@ public sealed class InternalSignalMarketSubscriber(
                 return;
 
             var state = _states.GetOrAdd(key, _ => new JoinedState());
-           
+
             await state.Gate.WaitAsync(ct);
-          
+
             try
             {
                 if (state.CandleCloseTime != 0 && state.CandleCloseTime != snapshot.CandleCloseTime)
@@ -189,23 +190,23 @@ public sealed class InternalSignalMarketSubscriber(
                 state.Gate.Release();
             }
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) 
-        { 
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
             throw;
         }
         catch (Exception ex)
-        { 
-            logger.LogError(ex, "Internal signal indicator processing failed."); 
+        {
+            logger.LogError(ex, "Internal signal indicator processing failed.");
         }
     }
 
     private async Task TryDispatchAsync(MarketKey key, JoinedState state, CancellationToken ct)
     {
         var candle = state.Candle;
-        if (candle is null || candle.CloseTime != state.CandleCloseTime) 
+        if (candle is null || candle.CloseTime != state.CandleCloseTime)
             return;
-        
-        if (!TryParseCandle(candle, out var open, out var high, out var low, out var close, out var volume)) 
+
+        if (!TryParseCandle(candle, out var open, out var high, out var low, out var close, out var volume))
             return;
 
         var snapshot = new MarketIndicatorSnapshot(
@@ -244,27 +245,27 @@ public sealed class InternalSignalMarketSubscriber(
     {
         open = high = low = close = volume = 0;
 
-        if (!decimal.TryParse(candle.Open, NumberStyles.Any, CultureInfo.InvariantCulture, out open) || open <= 0) 
+        if (!decimal.TryParse(candle.Open, NumberStyles.Any, CultureInfo.InvariantCulture, out open) || open <= 0)
             return false;
-        
-        if (!decimal.TryParse(candle.High, NumberStyles.Any, CultureInfo.InvariantCulture, out high) || high <= 0) 
+
+        if (!decimal.TryParse(candle.High, NumberStyles.Any, CultureInfo.InvariantCulture, out high) || high <= 0)
             return false;
-        
-        if (!decimal.TryParse(candle.Low, NumberStyles.Any, CultureInfo.InvariantCulture, out low) || low <= 0) 
+
+        if (!decimal.TryParse(candle.Low, NumberStyles.Any, CultureInfo.InvariantCulture, out low) || low <= 0)
             return false;
-       
-        if (!decimal.TryParse(candle.Close, NumberStyles.Any, CultureInfo.InvariantCulture, out close) || close <= 0) 
+
+        if (!decimal.TryParse(candle.Close, NumberStyles.Any, CultureInfo.InvariantCulture, out close) || close <= 0)
             return false;
-        
-        if (!decimal.TryParse(candle.Volume, NumberStyles.Any, CultureInfo.InvariantCulture, out volume) || volume < 0) 
+
+        if (!decimal.TryParse(candle.Volume, NumberStyles.Any, CultureInfo.InvariantCulture, out volume) || volume < 0)
             return false;
 
         return candle.Time > 0 && candle.CloseTime >= candle.Time;
     }
 
-    private static string NormalizeSymbol(string value) 
+    private static string NormalizeSymbol(string value)
         => value.Trim().ToUpperInvariant();
-    
-    private static string NormalizeInterval(string value) 
+
+    private static string NormalizeInterval(string value)
         => value.Trim().ToLowerInvariant();
 }

@@ -297,6 +297,11 @@ public sealed class ReplayEngineTests
 
         public Task<bool> IsCancellationRequestedAsync(Guid replayId, CancellationToken ct)
             => Task.FromResult(CancellationRequested);
+
+        public Task<IReadOnlyList<ReplayJob>> QueryAsync(ReplayJobStatus? status, string? botName, int skip, int take, CancellationToken ct)
+        {
+            throw new NotImplementedException();
+        }
     }
 
     private sealed class FixedEvaluator(
