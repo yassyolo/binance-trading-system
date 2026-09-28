@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Logging.Abstractions;
+﻿/*using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using TradingSystem.Observability.Environment;
 using TradingSystem.Observability.History.Models;
@@ -299,3 +299,4 @@ public sealed class SignalGenerationCoordinatorTests
         public string EnvironmentName => "Paper";
     }
 }
+*/

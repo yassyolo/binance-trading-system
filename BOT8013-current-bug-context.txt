@@ -1,0 +1,4429 @@
+﻿
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8013\Configuration\Bot8013Options.cs
+========================================================================================================================
+
+
+using StrategyService.Bots.Common.TpOnlyGrid;
+using TradingSystem.Binance.Startup;
+
+namespace StrategyService.Bots.Bot8013.Configuration;
+
+public sealed class Bot8013Options : IBinanceTradingConfiguration, ITpOnlyGridBotOptions
+ {
+    public const string SectionName = "Bots:Bot8013";
+    
+    public string BotName { get; set; } = "BOT8013";
+    
+    public string StrategyVersion { get; set; } = "1.0.0";
+    
+    public string Symbol { get; set; } = "BTCUSDC";
+    
+    public decimal Quantity { get; set; } = .002m;
+    
+    public int Leverage { get; set; } = 50;
+    
+    public decimal PriceDistance { get; set; } = 400m;
+    
+    public decimal ProfitDistance { get; set; } = 200m;
+    
+    public int OrderSideLimit { get; set; } = 2;
+    
+    public int CooldownSeconds { get; set; } = 180;
+    
+    public bool EnableLong { get; set; } = true;
+    
+    public bool EnableShort { get; set; } = true;
+    
+    public bool EnableHealing { get; set; } = true;
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8013\Bot8013Strategy.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8013.Configuration;
+using StrategyService.Bots.Common.TpOnlyGrid;
+
+namespace StrategyService.Bots.Bot8013;
+
+public sealed class Bot8013Strategy(
+    IOptions<Bot8013Options> options, 
+    TpOnlyGridGapPolicy<Bot8013Options> tpGridPolicy)
+    : TpOnlyGridStrategy<Bot8013Options>(options.Value, tpGridPolicy);
+
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8013\Bot8013TradeExecutor.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8013.Configuration;
+using StrategyService.Bots.Common.TpOnlyGrid;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+
+namespace StrategyService.Bots.Bot8013;
+
+public sealed class Bot8013TradeExecutor(
+    IOptions<Bot8013Options> options,
+    BinanceTpOnlyPositionService tpOnlyPositionService,
+    IPositionStore positionStore,
+    IClock clock,
+    IBotRuntimeConfigurationProvider configProvider)
+    : TpOnlyGridTradeExecutor<Bot8013Options>(options.Value, tpOnlyPositionService, positionStore, clock, configProvider);
+
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8013\Bot8013ActivePositionProvider.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8013.Configuration;
+using StrategyService.Bots.Common.TpOnlyGrid;
+using TradingSystem.Application.Positions.Contracts;
+
+namespace StrategyService.Bots.Bot8013;
+
+public sealed class Bot8013ActivePositionProvider(
+    IOptions<Bot8013Options> options,
+    IPositionStore positionStore)
+    : TpOnlyGridActivePositionProvider<Bot8013Options>(options.Value, positionStore);
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8013\Bot8013OrderEventHandler.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8013.Configuration;
+using StrategyService.Bots.Common.TpOnlyGrid;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+
+namespace StrategyService.Bots.Bot8013;
+
+public sealed class Bot8013OrderEventHandler(
+    IOptions<Bot8013Options> options,
+    IPositionStore positionStore, 
+    IClock clock)
+    : TpOnlyGridOrderEventHandler<Bot8013Options>(options.Value, positionStore, clock);
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8013\Bot8013HealingService.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8013.Configuration;
+using StrategyService.Bots.Common.TpOnlyGrid;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Orders.Contracts;
+
+namespace StrategyService.Bots.Bot8013;
+
+public sealed class Bot8013HealingService(
+    IOptions<Bot8013Options> options,
+    IPositionStore positionStore,
+    IClock clock,
+    IBinanceFuturesOrderClient orders,
+    ILoggerFactory loggerFactory)
+    : TpOnlyGridHealingService<Bot8013Options>(
+        options.Value,
+        positionStore,
+        clock,
+        orders,
+        loggerFactory);
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8013\DependencyInjection.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8013.Configuration;
+using StrategyService.Bots.Common.TpOnlyGrid;
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Healing.Contracts;
+using TradingSystem.Application.Orders;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Strategies.Contracts;
+using TradingSystem.Binance.Startup;
+using TradingSystem.Signals.Abstractions;
+using TradingSystem.Strategies.Grid;
+
+namespace StrategyService.Bots.Bot8013;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddBot8013(this IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddOptions<Bot8013Options>().Bind(configuration.GetSection(Bot8013Options.SectionName)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<Bot8013Options>, Bot8013OptionsValidator>();
+       
+        services.AddSingleton<IBinanceTradingConfiguration>(sp => sp.GetRequiredService<IOptions<Bot8013Options>>().Value);
+
+        services.AddSingleton(sp => new TpOnlyGridGapPolicy<Bot8013Options>(
+            sp.GetRequiredService<IOptions<Bot8013Options>>().Value,
+            sp.GetRequiredService<GridSpacingPolicy>()));
+
+        services.AddSingleton<ITradingStrategy, Bot8013Strategy>();
+        services.AddSingleton<IBotTradeExecutor, Bot8013TradeExecutor>();
+        services.AddSingleton<IBotActivePositionProvider, Bot8013ActivePositionProvider>();
+        services.AddSingleton<IBotOrderEventHandler, Bot8013OrderEventHandler>();
+        services.AddSingleton<IBotHealingService, Bot8013HealingService>();
+        services.AddSingleton<ITradingSignalGenerator, Bot8013SignalGenerator>();
+
+        return services;
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Common\TpOnlyGrid\TpOnlyGridTradeExecutor.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+using TradingSystem.Domain.Enums;
+
+namespace StrategyService.Bots.Common.TpOnlyGrid;
+
+public abstract class TpOnlyGridTradeExecutor<TOptions>(
+    TOptions options,
+    BinanceTpOnlyPositionService execution,
+    IPositionStore store,
+    IClock clock,
+    IBotRuntimeConfigurationProvider runtimeConfigurationProvider) :
+    IBotTradeExecutor
+    where TOptions : class, ITpOnlyGridBotOptions
+{
+    public string BotName => options.BotName;
+
+    public async Task<TradeExecutionResult> OpenAsync(
+        string symbol,
+        PositionSide side,
+        string? source,
+        CancellationToken ct)
+    {
+        var runtime = await runtimeConfigurationProvider.GetAsync(BotName, ct);
+        var configuredSymbol = runtime?.Symbol ?? options.Symbol;
+
+        if (!symbol.Equals(configuredSymbol, StringComparison.OrdinalIgnoreCase))
+            return TradeExecutionResult.Failure($"{BotName} does not support symbol '{symbol}'.");
+
+        var quantity = runtime?.Quantity ?? options.Quantity;
+        var profitDistance = runtime?.ProfitDistance ?? options.ProfitDistance;
+
+        TradingSystem.Domain.Positions.BotPosition? position = null;
+
+        try
+        {
+            position = await execution.OpenAsync(
+                BotName,
+                symbol,
+                side,
+                quantity,
+                profitDistance,
+                ct);
+
+            position.Source = string.IsNullOrWhiteSpace(source)
+                ? "external"
+                : source.Trim();
+
+            try
+            {
+                await store.SaveAsync(position, ct);
+            }
+            catch (Exception persistenceException)
+            {              
+                Exception? compensationException = null;
+
+                try
+                {
+                    await execution.CompensateFailedPersistenceAsync(
+                        position,
+                        CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    compensationException = ex;
+                }
+
+                if (compensationException is null)
+                {
+                    return TradeExecutionResult.Failure(
+                        $"{BotName} opened '{position.ShortId}' on Binance but local persistence failed. " +
+                        "The exchange position was compensated and closed.",
+                        persistenceException);
+                }
+
+                return TradeExecutionResult.Failure(
+                    $"{BotName} opened '{position.ShortId}' on Binance and local persistence failed. " +
+                    $"Exchange compensation ALSO failed: {compensationException.Message}. " +
+                    "Manual reconciliation is required.",
+                    new AggregateException(persistenceException, compensationException));
+            }
+
+            return TradeExecutionResult.Success(position.ShortId);
+        }
+        catch (Exception ex)
+        {
+            return TradeExecutionResult.Failure(
+                $"{BotName} failed to open {side}: {ex.Message}",
+                ex);
+        }
+    }
+
+    public async Task<TradeExecutionResult> CloseAsync(
+        string shortId,
+        string reason,
+        CancellationToken ct)
+    {
+        var position = await store.GetAsync(BotName, shortId, ct);
+
+        if (position is null)
+            return TradeExecutionResult.Failure($"Position '{shortId}' was not found.");
+
+        if (position.Closed)
+            return TradeExecutionResult.Success(shortId, "Position is already closed.");
+
+        try
+        {
+            await execution.CloseAsync(position, ct);
+
+            position.MarkClosed(reason, clock.UtcNow);
+
+            await store.SaveAsync(position, ct);
+
+            return TradeExecutionResult.Success(shortId, reason);
+        }
+        catch (Exception ex)
+        {
+            return TradeExecutionResult.Failure(
+                $"{BotName} failed to close '{shortId}': {ex.Message}",
+                ex);
+        }
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Common\TpOnlyGrid\TpOnlyGridOrderEventHandler.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Orders;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+
+namespace StrategyService.Bots.Common.TpOnlyGrid;
+
+public abstract class TpOnlyGridOrderEventHandler<TOptions>(
+    TOptions options, 
+    IPositionStore positionStore, 
+    IClock clock)
+    : IBotOrderEventHandler where TOptions : class
+    , ITpOnlyGridBotOptions
+{
+    public string BotName => options.BotName;
+    
+    public async Task HandleTpFilledAsync(string id, decimal qty, CancellationToken ct)
+    {
+        var position = await positionStore.GetAsync(BotName, id, ct);  
+        if(position is null || position.Closed)
+            return;
+        
+        position.MarkTpFilled(qty, clock.UtcNow);
+        
+        await positionStore.SaveAsync(position, ct);
+    }
+ 
+    public async Task HandleTpTerminalAsync(string id, string status, CancellationToken ct)
+    {
+        var position = await positionStore.GetAsync(BotName, id, ct);  
+        if (position is null || position.Closed) 
+            return;
+       
+        position.MarkTpOrderTerminal(status, clock.UtcNow);
+       
+        await positionStore.SaveAsync(position, ct);
+    }
+    
+    public Task HandleSlTriggeredAsync(string id, CancellationToken ct) 
+        => Task.CompletedTask;
+    
+    public Task HandleStop3TriggeredAsync(string id, CancellationToken ct) 
+        => Task.CompletedTask;
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Common\TpOnlyGrid\TpOnlyGridHealingService.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Logging;
+using TradingSystem.Application.Healing.Contracts;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution.Models;
+using TradingSystem.Binance.Orders.Contracts;
+using TradingSystem.Contracts.UserStream;
+
+namespace StrategyService.Bots.Common.TpOnlyGrid;
+
+public abstract class TpOnlyGridHealingService<TOptions>(
+    TOptions options,
+    IPositionStore positionStore,
+    IClock clock,
+    IBinanceFuturesOrderClient orders,
+    ILoggerFactory loggerFactory)
+    : IBotHealingService
+    where TOptions : class, ITpOnlyGridBotOptions
+{
+    private readonly ILogger _logger = loggerFactory.CreateLogger($"TpOnlyGridHealingService.{options.BotName}");
+
+    public string BotName => options.BotName;
+
+    public async Task HealAsync(HealingSnapshotMessage snapshot, CancellationToken ct)
+    {
+        if (!options.EnableHealing ||
+            !snapshot.Symbol.Equals(options.Symbol, StringComparison.OrdinalIgnoreCase))
+            return;
+
+        var activeClientIds = snapshot.ActiveClientIds
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var positions = await positionStore.GetAllAsync(BotName, ct);
+
+        foreach (var position in positions.Where(x =>
+                     !x.Closed &&
+                     x.RemainingQuantity > 0 &&
+                     !string.IsNullOrWhiteSpace(x.TpClientId) &&
+                     !activeClientIds.Contains(x.TpClientId)))
+        {
+            var openOrders = await orders.GetOpenOrdersAsync(position.Symbol, ct);
+
+            var existingTp = openOrders.FirstOrDefault(x =>
+                x.ClientOrderId.Equals(position.TpClientId, StringComparison.OrdinalIgnoreCase));
+
+            if (existingTp is not null)
+                continue;
+
+            var exchangePositions = await orders.GetPositionRiskAsync(position.Symbol, ct);
+            var exchangeSideQuantity = exchangePositions
+                .Where(x => x.PositionSide.Equals(position.Side.ToString(), StringComparison.OrdinalIgnoreCase))
+                .Sum(x => Math.Abs(x.PositionAmount));
+
+            if (exchangeSideQuantity <= 0)
+            {
+                position.MarkClosed("HEALING_EXCHANGE_POSITION_ABSENT", clock.UtcNow);
+                await positionStore.SaveAsync(position, ct);
+
+                _logger.LogWarning(
+                    "TP-only local position was closed by healing because the exchange side is absent. Bot = {Bot}, ShortId = {ShortId}",
+                    BotName,
+                    position.ShortId);
+
+                continue;
+            }
+
+            if (position.TpPrice is not > 0)
+            {
+                _logger.LogError(
+                    "TP-only position has no active TP and no valid TP price. Manual review required. Bot = {Bot}, ShortId = {ShortId}",
+                    BotName,
+                    position.ShortId);
+
+                continue;
+            }
+
+            var sequence = Math.Max(1, position.TrailCount + 1);
+            var replacementClientId = BinanceClientOrderId.Create(
+                BotName,
+                "TP",
+                position.ShortId,
+                sequence);
+
+            var replacement = await orders.PlaceLimitOrderAsync(
+                position.Symbol,
+                BinanceOrderSide.Close(position.Side),
+                BinanceOrderSide.Position(position.Side),
+                position.RemainingQuantity,
+                position.TpPrice.Value,
+                replacementClientId,
+                ct);
+
+            position.TpClientId = replacementClientId;
+            position.TpOrderId = replacement.OrderId;
+            position.TpStatus = replacement.Status;
+            position.ProtectiveActive = true;
+            position.TrailCount = sequence;
+            position.UpdatedAtUtc = clock.UtcNow;
+
+            await positionStore.SaveAsync(position, ct);
+
+            _logger.LogWarning(
+                "Recreated missing TP. Bot = {Bot}, ShortId = {ShortId}, ClientOrderId = {ClientOrderId}, Price = {Price}, Quantity = {Quantity}",
+                BotName,
+                position.ShortId,
+                replacementClientId,
+                position.TpPrice,
+                position.RemainingQuantity);
+        }
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Common\TpOnlyGrid\TpOnlyGridActivePositionProvider.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Positions.Models;
+
+namespace StrategyService.Bots.Common.TpOnlyGrid;
+
+public abstract class TpOnlyGridActivePositionProvider<TOptions>(
+    TOptions options,
+    IPositionStore positionStore)
+    : IBotActivePositionProvider
+    where TOptions : class, ITpOnlyGridBotOptions
+{
+    public string BotName => options.BotName;
+
+    public async Task<IReadOnlyCollection<ActivePositionView>> GetActivePositionsAsync(
+        string symbol,
+        CancellationToken ct)
+    {
+        if (!symbol.Equals(options.Symbol, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"{BotName} does not support '{symbol}'.");
+
+        var positions = await positionStore.GetAllAsync(BotName, ct);
+
+        return positions
+            .Where(x =>
+                !x.Closed &&
+                x.RemainingQuantity > 0 &&
+                x.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase))
+            .Select(x => new ActivePositionView
+            {
+                ShortId = x.ShortId,
+                BotName = x.BotName,
+                Symbol = x.Symbol,
+                Side = x.Side,
+                EntryPrice = x.EntryPrice ?? 0m,
+                Quantity = x.Quantity,
+                RemainingQuantity = x.RemainingQuantity,
+                TpPrice = x.TpPrice,
+                CreatedAtUtc = x.ParentFilledAtUtc ?? x.CreatedAtUtc
+            })
+            .OrderByDescending(x => x.CreatedAtUtc)
+            .ToArray();
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Common\TpOnlyGrid\TpOnlyGridGapPolicy.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Positions.Models;
+using TradingSystem.Application.Strategies.Models;
+using TradingSystem.BotRuntime.Configuration.Models;
+using TradingSystem.Domain.Enums;
+using TradingSystem.Strategies.Grid;
+using TradingSystem.Strategies.Grid.Models;
+
+namespace StrategyService.Bots.Common.TpOnlyGrid;
+
+public sealed class TpOnlyGridGapPolicy<TOptions>(
+    TOptions options,  
+    GridSpacingPolicy gridSpacingPolicy)
+    where TOptions : class,  
+    ITpOnlyGridBotOptions
+{
+    public StrategyDecision Evaluate(PositionSide side, decimal markPrice, IReadOnlyCollection<ActivePositionView> activePositions, BotRuntimeConfiguration? runtimeConfiguration = null)
+    {
+        var references = activePositions.Where(x => x.TpPrice is > 0)
+            .Select(x => new GridPositionReference(x.Side, x.TpPrice!.Value, x.CreatedAtUtc)).ToArray();
+
+        var priceDistance = runtimeConfiguration?.PriceDistance ?? options.PriceDistance;
+        var profitDistance = runtimeConfiguration?.ProfitDistance ?? options.ProfitDistance;
+        var sideLimit = runtimeConfiguration?.OrderSideLimit ?? options.OrderSideLimit;
+        
+        var decision = gridSpacingPolicy.Evaluate(side, markPrice, references, new(priceDistance, profitDistance, sideLimit));
+        
+        return decision.Allowed ? StrategyDecision.Open(side, decision.Reason) : StrategyDecision.Block(side, decision.Reason);
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Common\TpOnlyGrid\TpOnlyGridStrategy.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Strategies.Contracts;
+using TradingSystem.Application.Strategies.Models;
+using TradingSystem.Domain.Enums;
+
+namespace StrategyService.Bots.Common.TpOnlyGrid;
+
+public abstract class TpOnlyGridStrategy<TOptions>(
+    TOptions options, 
+    TpOnlyGridGapPolicy<TOptions> tpGridPolicy):
+    ITradingStrategy, 
+    IHasSignalCooldown where TOptions : class, 
+    ITpOnlyGridBotOptions
+{
+    public StrategyMetadata Metadata => new(options.BotName, options.StrategyVersion, PositionMode.TpOnly, [options.Symbol]);
+    
+    public TimeSpan SignalCooldown => TimeSpan.FromSeconds(options.CooldownSeconds);
+    
+    public Task<StrategyDecision> DecideAsync(StrategyContext ctx, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        
+        var side = ctx.Signal.Side;
+        
+        if(side == PositionSide.Long && !options.EnableLong)
+            return Task.FromResult(StrategyDecision.Block(side, "LONG is disabled."));
+        
+        if(side == PositionSide.Short && !options.EnableShort)
+            return Task.FromResult(StrategyDecision.Block(side, "SHORT is disabled."));
+        
+        return Task.FromResult(tpGridPolicy.Evaluate(side, ctx.MarkPrice, ctx.ActivePositions, ctx.RuntimeConfiguration));
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Binance\Execution\BinanceTpOnlyPositionService.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Logging;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Exceptions;
+using TradingSystem.Binance.Execution.Models;
+using TradingSystem.Binance.Orders;
+using TradingSystem.Binance.Orders.Contracts;
+using TradingSystem.Binance.Orders.Models;
+using TradingSystem.Domain.Enums;
+using TradingSystem.Domain.Positions;
+
+namespace TradingSystem.Binance.Execution;
+
+public sealed class BinanceTpOnlyPositionService(
+    IBinanceFuturesOrderClient ordersClient,
+    SafeBinanceOrderService safeOrders,
+    IClock clock,
+    ILogger<BinanceTpOnlyPositionService> logger)
+{
+    public async Task<BotPosition> OpenAsync(
+        string botName,
+        string symbol,
+        PositionSide side,
+        decimal quantity,
+        decimal profitDistance,
+        CancellationToken ct)
+    {
+        var id = BinanceClientOrderId.NewShortId();
+        var parentId = BinanceClientOrderId.Create(botName, "P", id);
+        var tpId = BinanceClientOrderId.Create(botName, "TP", id);
+
+        var parentOrder = await safeOrders.SafePlaceMarketOrderAsync(
+            symbol,
+            BinanceOrderSide.Entry(side),
+            BinanceOrderSide.Position(side),
+            quantity,
+            parentId,
+            ct);
+
+        var filled = await safeOrders.WaitForFillAsync(
+            symbol,
+            parentOrder,
+            parentId,
+            ct);
+
+        var entry = ResolvePrice(filled);
+        if (entry <= 0)
+        {
+            await CompensateFilledEntryAsync(
+                botName,
+                id,
+                symbol,
+                side,
+                quantity,
+                null,
+                CancellationToken.None);
+
+            throw new InvalidOperationException(
+                $"Filled order '{filled.OrderId}' has no valid price. Entry was compensated.");
+        }
+
+        BinanceOrderResult? tp = null;
+
+        try
+        {
+            var filters = await ordersClient.GetSymbolFiltersAsync(symbol, ct);
+
+            var raw = side == PositionSide.Long
+                ? entry + profitDistance
+                : entry - profitDistance;
+
+            var tpPrice = Quantize(raw, filters.TickSize);
+
+            tp = await ordersClient.PlaceLimitOrderAsync(
+                symbol,
+                BinanceOrderSide.Close(side),
+                BinanceOrderSide.Position(side),
+                quantity,
+                tpPrice,
+                tpId,
+                ct);
+
+            var now = clock.UtcNow;
+
+            logger.LogInformation(
+                "TP-only position opened. Bot = {Bot} Id = {Id} Side = {Side} Entry = {Entry} TP = {TP}",
+                botName,
+                id,
+                side,
+                entry,
+                tpPrice);
+
+            return new BotPosition
+            {
+                ShortId = id,
+                BotName = botName,
+                Symbol = symbol,
+                Side = side,
+                Mode = PositionMode.TpOnly,
+                Quantity = quantity,
+                RemainingQuantity = quantity,
+                EntryPrice = entry,
+                ParentClientId = parentId,
+                ParentOrderId = filled.OrderId,
+                ParentFilledAtUtc = now,
+                TpClientId = tpId,
+                TpOrderId = tp.OrderId,
+                TpPrice = tpPrice,
+                TpStatus = tp.Status,
+                ProtectiveActive = true,
+                Status = PositionStatus.Open,
+                Source = "binance",
+                CreatedAtUtc = now,
+                UpdatedAtUtc = now
+            };
+        }
+        catch (Exception openAfterFillException)
+        {
+            try
+            {
+                await CompensateFilledEntryAsync(
+                    botName,
+                    id,
+                    symbol,
+                    side,
+                    quantity,
+                    tp?.OrderId,
+                    CancellationToken.None);
+            }
+            catch (Exception compensationException)
+            {
+                throw new AggregateException(
+                    $"TP-only entry '{id}' was filled, setup failed, and exchange compensation also failed.",
+                    openAfterFillException,
+                    compensationException);
+            }
+
+            throw new InvalidOperationException(
+                $"TP-only entry '{id}' was filled but setup failed. Exchange position was compensated.",
+                openAfterFillException);
+        }
+    }
+
+    public async Task CloseAsync(BotPosition position, CancellationToken ct)
+    {
+        position.MarkClosing(clock.UtcNow);
+
+        if (!position.TpExecuted && !string.IsNullOrWhiteSpace(position.TpOrderId))
+        {
+            await TryCancelOrderAsync(position.Symbol, position.TpOrderId, ct);
+            position.TpStatus = "CANCELED";
+        }
+
+        if (position.RemainingQuantity <= 0)
+            return;
+
+        var clientOrderId = BinanceClientOrderId.Create(
+            position.BotName,
+            "CL",
+            position.ShortId);
+
+        var close = await safeOrders.SafePlaceMarketOrderAsync(
+            position.Symbol,
+            BinanceOrderSide.Close(position.Side),
+            BinanceOrderSide.Position(position.Side),
+            position.RemainingQuantity,
+            clientOrderId,
+            ct);
+
+        position.CloseClientId = clientOrderId;
+        position.CloseOrderId = close.OrderId;
+        position.CloseStatus = close.Status;
+    }
+
+    public async Task CompensateFailedPersistenceAsync(
+        BotPosition position,
+        CancellationToken ct)
+    {
+        logger.LogError(
+            "Local persistence failed after Binance TP-only entry was opened. " +
+            "Compensating exchange position. Bot = {Bot} ShortId = {ShortId} Symbol = {Symbol} Side = {Side} Quantity = {Quantity}",
+            position.BotName,
+            position.ShortId,
+            position.Symbol,
+            position.Side,
+            position.RemainingQuantity);
+
+        await CompensateFilledEntryAsync(
+            position.BotName,
+            position.ShortId,
+            position.Symbol,
+            position.Side,
+            position.RemainingQuantity,
+            position.TpOrderId,
+            ct);
+
+        logger.LogWarning(
+            "Exchange compensation completed after local persistence failure. Bot = {Bot} ShortId = {ShortId}",
+            position.BotName,
+            position.ShortId);
+    }
+
+    private async Task CompensateFilledEntryAsync(
+        string botName,
+        string shortId,
+        string symbol,
+        PositionSide side,
+        decimal quantity,
+        string? tpOrderId,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(tpOrderId))
+            await TryCancelOrderAsync(symbol, tpOrderId, ct);
+
+        if (quantity <= 0)
+            return;
+
+        var compensationClientId = BinanceClientOrderId.Create(
+            botName,
+            "CL",
+            shortId);
+
+        var close = await safeOrders.SafePlaceMarketOrderAsync(
+            symbol,
+            BinanceOrderSide.Close(side),
+            BinanceOrderSide.Position(side),
+            quantity,
+            compensationClientId,
+            ct);
+
+        await safeOrders.WaitForFillAsync(
+            symbol,
+            close,
+            compensationClientId,
+            ct);
+    }
+
+    private async Task TryCancelOrderAsync(
+        string symbol,
+        string orderId,
+        CancellationToken ct)
+    {
+        try
+        {
+            await ordersClient.CancelOrderAsync(symbol, orderId, ct);
+        }
+        catch (BinanceApiException ex) when (IsUnknownOrder(ex))
+        {
+            logger.LogInformation(
+                "Standard Binance order was already absent while cancelling. Symbol = {Symbol} OrderId = {OrderId}",
+                symbol,
+                orderId);
+        }
+    }
+
+    private static bool IsUnknownOrder(BinanceApiException exception)
+        => exception.ResponseBody.Contains(
+            "\"code\":-2011",
+            StringComparison.Ordinal);
+
+    private static decimal ResolvePrice(BinanceOrderResult order)
+        => order.AveragePrice is > 0
+            ? order.AveragePrice.Value
+            : order.CumulativeQuoteQuantity is > 0 && order.ExecutedQuantity is > 0
+                ? order.CumulativeQuoteQuantity.Value / order.ExecutedQuantity.Value
+                : 0;
+
+    private static decimal Quantize(decimal value, decimal step)
+        => step <= 0
+            ? value
+            : Math.Floor(value / step) * step;
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Binance\Orders\SafeBinanceOrderService.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Logging;
+using TradingSystem.Binance.Orders.Contracts;
+using TradingSystem.Binance.Orders.Models;
+
+namespace TradingSystem.Binance.Orders;
+
+public sealed class SafeBinanceOrderService(
+    IBinanceFuturesOrderClient ordersClient,
+    ILogger<SafeBinanceOrderService> logger)
+{
+    private static readonly TimeSpan FillWaitTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan RecoveryDelay = TimeSpan.FromMilliseconds(500);
+
+    public async Task<BinanceOrderResult> SafePlaceMarketOrderAsync(string symbol, string side, string positionSide, decimal quantity, string clientOrderId, CancellationToken ct)
+    {
+        try
+        {
+            return await ordersClient.PlaceMarketOrderAsync(symbol, side, positionSide, quantity, clientOrderId, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Market order submit outcome is unknown. Recovering by client order id. Symbol = {Symbol}, ClientOrderId = {ClientOrderId}", symbol, clientOrderId);
+
+            return await RecoverOrderByClientIdAsync(symbol, clientOrderId, ex, ct);
+        }
+    }
+
+    public async Task<BinanceOrderResult> WaitForFillAsync(string symbol, BinanceOrderResult submittedOrder, string clientOrderId, CancellationToken ct)
+    {
+        var deadline = DateTime.UtcNow.Add(FillWaitTimeout);
+        Exception? lastLookupException = null;
+
+        while (DateTime.UtcNow < deadline)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (IsFilled(submittedOrder))
+            {
+                var resolved = await ResolveFilledOrderDetailsAsync(symbol, submittedOrder, clientOrderId, ct);
+                if (resolved is not null)
+                    return resolved;
+            }
+            else
+            {
+                ThrowIfTerminal(submittedOrder);
+            }
+
+            try
+            {
+                submittedOrder = !string.IsNullOrWhiteSpace(submittedOrder.OrderId)
+                    ? await ordersClient.GetOrderAsync(symbol, submittedOrder.OrderId, ct)
+                    : await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
+
+                lastLookupException = null;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                lastLookupException = ex;
+
+                logger.LogWarning(ex, "Order status lookup failed. Falling back to client order id. Symbol = {Symbol}, ClientOrderId = {ClientOrderId}", symbol, clientOrderId);
+
+                try
+                {
+                    submittedOrder = await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
+                    lastLookupException = null;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception recoveryEx)
+                {
+                    lastLookupException = recoveryEx;
+                }
+            }
+
+            await Task.Delay(250, ct);
+        }
+
+        try
+        {
+            var recovered = await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
+
+            if (IsFilled(recovered))
+            {
+                var resolved = await ResolveFilledOrderDetailsAsync(symbol, recovered, clientOrderId, ct);
+                if (resolved is not null)
+                    return resolved;
+
+                throw new TimeoutException($"Binance order '{clientOrderId}' is FILLED but authoritative fill economics could not be resolved.");
+            }
+
+            ThrowIfTerminal(recovered);
+
+            throw new TimeoutException($"Order '{clientOrderId}' was found on Binance but was not filled within {FillWaitTimeout.TotalSeconds:0} seconds. Status = {recovered.Status}.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (TimeoutException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new TimeoutException($"Could not resolve final Binance state for client order '{clientOrderId}'.", lastLookupException ?? ex);
+        }
+    }
+
+    public async Task<bool> SafeCancelAlgoAsync(string symbol, string? algoOrderId, string? clientAlgoId, CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(algoOrderId))
+        {
+            try
+            {
+                await ordersClient.CancelAlgoOrderAsync(symbol, algoOrderId, ct);
+                return true;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "Algo cancel failed. AlgoId = {AlgoId}, ClientAlgoId = {ClientAlgoId}", algoOrderId, clientAlgoId);
+            }
+        }
+
+        return await VerifyAlgoOrderAbsentAsync(symbol, algoOrderId, clientAlgoId, ct);
+    }
+
+    public async Task<bool> VerifyAlgoOrderAbsentAsync(string symbol, string? algoOrderId, string? clientAlgoId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(algoOrderId) && string.IsNullOrWhiteSpace(clientAlgoId))
+            return false;
+
+        var openOrders = await ordersClient.GetOpenAlgoOrdersAsync(symbol, ct);
+        return !openOrders.Any(o =>
+            (!string.IsNullOrWhiteSpace(algoOrderId) && o.AlgoOrderId == algoOrderId) ||
+            (!string.IsNullOrWhiteSpace(clientAlgoId) && o.ClientAlgoId == clientAlgoId));
+    }
+
+    private async Task<BinanceOrderResult?> ResolveFilledOrderDetailsAsync(string symbol, BinanceOrderResult order, string clientOrderId, CancellationToken ct)
+    {
+        if (HasUsableFillEconomics(order))
+            return order;
+
+        logger.LogWarning("Binance order is FILLED but fill economics are incomplete. Re-querying authoritative state. Symbol = {Symbol}, OrderId = {OrderId}, ClientOrderId = {ClientOrderId}", symbol, order.OrderId, clientOrderId);
+
+        BinanceOrderResult refreshed;
+
+        try
+        {
+            refreshed = !string.IsNullOrWhiteSpace(order.OrderId)
+               ? await ordersClient.GetOrderAsync(symbol, order.OrderId, ct)
+               : await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not re-query FILLED Binance order before trade-fill recovery.");
+            refreshed = order;
+        }
+
+        if (IsFilled(refreshed) && HasUsableFillEconomics(refreshed))
+            return refreshed;
+
+        if (string.IsNullOrWhiteSpace(order.OrderId))
+            return null;
+
+        try
+        {
+            var fills = await ordersClient.GetTradeFillsForOrderAsync(symbol, order.OrderId, ct);
+            var executedQuantity = fills.Sum(x => x.Quantity);
+            var quoteQuantity = fills.Sum(x => x.QuoteQuantity > 0 ? x.QuoteQuantity : x.Price * x.Quantity);
+
+            if (executedQuantity <= 0 || quoteQuantity <= 0)
+                return null;
+
+            var averagePrice = quoteQuantity / executedQuantity;
+
+            logger.LogInformation("Recovered authoritative Binance fill economics from user trades. Symbol = {Symbol}, OrderId = {OrderId}, ClientOrderId = {ClientOrderId}, AveragePrice = {AveragePrice}, ExecutedQuantity = {ExecutedQuantity}", symbol, order.OrderId, clientOrderId, averagePrice, executedQuantity);
+
+            return refreshed with
+            {
+                AveragePrice = averagePrice,
+                ExecutedQuantity = executedQuantity,
+                CumulativeQuoteQuantity = quoteQuantity
+            };
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Could not recover Binance fill economics from user trades.");
+           
+            return null;
+        }
+    }
+
+    private async Task<BinanceOrderResult> RecoverOrderByClientIdAsync(string symbol, string clientOrderId, Exception originalException, CancellationToken ct)
+    {
+        Exception? lastException = originalException;
+
+        for (var i = 1; i <= 3; i++)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (i > 1)
+                await Task.Delay(RecoveryDelay, ct);
+
+            try
+            {
+                var recovered = await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
+
+                logger.LogInformation("Recovered Binance order after uncertain submit outcome. Symbol = {Symbol}, ClientOrderId = {ClientOrderId}, OrderId = {OrderId}, Status = {Status}", symbol, clientOrderId, recovered.OrderId, recovered.Status);
+
+                return recovered;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                lastException = ex;
+                
+                logger.LogWarning(ex, "Could not recover Binance order by client order id. Attempt = {Attempt}/3", i);
+            }
+        }
+
+        throw new InvalidOperationException($"Binance market order outcome is unknown for client order '{clientOrderId}'. Automatic resubmission is intentionally disabled to avoid duplicate exposure.", lastException);
+    }
+
+    private static bool IsFilled(BinanceOrderResult order)
+        => order.Status?.Equals("FILLED", StringComparison.OrdinalIgnoreCase) == true;
+
+    private static bool HasUsableFillEconomics(BinanceOrderResult order)
+        => order.AveragePrice is > 0 
+        || order.ExecutedQuantity is > 0 
+        && order.CumulativeQuoteQuantity is > 0;
+
+    private static void ThrowIfTerminal(BinanceOrderResult order)
+    {
+        if (order.Status is "CANCELED" or "EXPIRED" or "REJECTED")
+            throw new InvalidOperationException($"Order '{order.ClientOrderId}' is terminal: {order.Status}.");
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Binance\Orders\Contracts\IBinanceFuturesOrderClient.cs
+========================================================================================================================
+
+
+using TradingSystem.Binance.Orders.Models;
+
+namespace TradingSystem.Binance.Orders.Contracts;
+
+public interface IBinanceFuturesOrderClient
+{
+    Task<BinanceOrderResult> PlaceMarketOrderAsync(
+        string symbol,
+        string side,
+        string positionSide,
+        decimal quantity,
+        string clientOrderId,
+        CancellationToken ct);
+
+    Task<BinanceOrderResult> PlaceLimitOrderAsync(
+        string symbol,
+        string side,
+        string positionSide,
+        decimal quantity,
+        decimal price,
+        string clientOrderId,
+        CancellationToken ct);
+
+    Task<BinanceAlgoOrderResult> PlaceTakeProfitMarketAlgoOrderAsync(
+        string symbol,
+        string side,
+        string positionSide,
+        decimal quantity,
+        decimal stopPrice,
+        string clientOrderId,
+        CancellationToken ct);
+
+    Task<BinanceAlgoOrderResult> PlaceStopMarketAlgoOrderAsync(
+        string symbol,
+        string side,
+        string positionSide,
+        decimal quantity,
+        decimal stopPrice,
+        string clientOrderId,
+        CancellationToken ct);
+
+    Task<BinanceOrderResult> GetOrderAsync(string symbol, string orderId, CancellationToken ct);
+
+    Task<BinanceOrderResult> GetOrderByClientOrderIdAsync(string symbol, string clientOrderId, CancellationToken ct);
+
+    Task CancelOrderAsync(string symbol, string orderId, CancellationToken ct);
+
+    Task CancelAlgoOrderAsync(string symbol, string algoOrderId, CancellationToken ct);
+
+    Task<IReadOnlyCollection<BinanceOpenOrder>> GetOpenOrdersAsync(string symbol, CancellationToken ct);
+
+    Task<IReadOnlyCollection<BinanceOpenAlgoOrder>> GetOpenAlgoOrdersAsync(string symbol, CancellationToken ct);
+
+    Task<BinanceSymbolFilters> GetSymbolFiltersAsync(string symbol, CancellationToken ct);
+
+    Task SetHedgeModeAsync(CancellationToken ct);
+
+    Task SetLeverageAsync(string symbol, int leverage, CancellationToken ct);
+
+    Task<IReadOnlyCollection<BinancePositionRisk>> GetPositionRiskAsync(string symbol, CancellationToken ct);
+
+    Task<decimal> GetMarkPriceAsync(string symbol, CancellationToken ct);
+
+    Task<IReadOnlyCollection<BinanceTradeFill>> GetTradeFillsForOrderAsync(string symbol, string orderId, CancellationToken ct);
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Binance\Orders\BinanceFuturesOrderClient.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using System.Globalization;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using TradingSystem.Binance.Configuration;
+using TradingSystem.Binance.Exceptions;
+using TradingSystem.Binance.Orders.Contracts;
+using TradingSystem.Binance.Orders.Models;
+
+namespace TradingSystem.Binance.Orders;
+
+public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
+{
+    private readonly HttpClient _httpClient;
+    private readonly BinanceFuturesOptions _options;
+    private readonly SemaphoreSlim _timeSyncGate = new(1, 1);
+
+    private long _serverTimeOffsetMilliseconds;
+
+    public BinanceFuturesOrderClient(HttpClient httpClient, IOptions<BinanceFuturesOptions> options)
+    {
+        _httpClient = httpClient;
+        _options = options.Value;
+        _httpClient.DefaultRequestHeaders.Remove("X-MBX-APIKEY");
+        _httpClient.DefaultRequestHeaders.Add("X-MBX-APIKEY", _options.ApiKey);
+    }
+
+    public Task<BinanceOrderResult> PlaceMarketOrderAsync(string symbol, string side, string positionSide, decimal quantity, string clientOrderId, CancellationToken ct)
+        => PlaceOrderAsync(symbol, side, positionSide, "MARKET", quantity, clientOrderId, null, ct);
+
+    public Task<BinanceOrderResult> PlaceLimitOrderAsync(string symbol, string side, string positionSide, decimal quantity, decimal price, string clientOrderId, CancellationToken ct)
+        => PlaceOrderAsync(symbol, side, positionSide, "LIMIT", quantity, clientOrderId, price, ct);
+
+    private async Task<BinanceOrderResult> PlaceOrderAsync(string symbol, string side, string positionSide, string type, decimal quantity, string clientOrderId, decimal? price, CancellationToken ct)
+    {
+        var parameters = new Dictionary<string, string>
+        {
+            ["symbol"] = NormalizeSymbol(symbol),
+            ["side"] = side,
+            ["positionSide"] = positionSide,
+            ["type"] = type,
+            ["quantity"] = DecimalString(quantity),
+            ["newClientOrderId"] = clientOrderId,
+            ["newOrderRespType"] = "RESULT"
+        };
+
+        if (price.HasValue)
+        {
+            parameters["timeInForce"] = "GTC";
+            parameters["price"] = DecimalString(price.Value);
+        }
+
+        return ParseOrder(await SendSignedAsync(HttpMethod.Post, "fapi/v1/order", parameters, ct));
+    }
+
+    public Task<BinanceAlgoOrderResult> PlaceTakeProfitMarketAlgoOrderAsync(string symbol, string side, string positionSide, decimal quantity, decimal stopPrice, string clientOrderId, CancellationToken ct)
+        => PlaceAlgoAsync(symbol, side, positionSide, "TAKE_PROFIT_MARKET", quantity, stopPrice, clientOrderId, ct);
+
+    public Task<BinanceAlgoOrderResult> PlaceStopMarketAlgoOrderAsync(string symbol, string side, string positionSide, decimal quantity, decimal stopPrice, string clientOrderId, CancellationToken ct)
+        => PlaceAlgoAsync(symbol, side, positionSide, "STOP_MARKET", quantity, stopPrice, clientOrderId, ct);
+
+    private async Task<BinanceAlgoOrderResult> PlaceAlgoAsync(string symbol, string side, string positionSide, string type, decimal quantity, decimal trigger, string clientId, CancellationToken ct)
+    {
+        var parameters = new Dictionary<string, string>
+        {
+            ["symbol"] = NormalizeSymbol(symbol),
+            ["side"] = side,
+            ["positionSide"] = positionSide,
+            ["algoType"] = "CONDITIONAL",
+            ["type"] = type,
+            ["quantity"] = DecimalString(quantity),
+            ["triggerPrice"] = DecimalString(trigger),
+            ["workingType"] = "MARK_PRICE",
+            ["clientAlgoId"] = clientId
+        };
+
+        return ParseAlgo(await SendSignedAsync(HttpMethod.Post, "fapi/v1/algoOrder", parameters, ct));
+    }
+
+    public async Task<BinanceOrderResult> GetOrderAsync(string symbol, string orderId, CancellationToken ct)
+        => ParseOrder(await SendSignedAsync(HttpMethod.Get,
+            "fapi/v1/order",
+            new()
+            {
+                ["symbol"] = NormalizeSymbol(symbol),
+                ["orderId"] = orderId
+            },
+            ct));
+
+    public async Task<BinanceOrderResult> GetOrderByClientOrderIdAsync(string symbol, string clientOrderId, CancellationToken ct)
+        => ParseOrder(await SendSignedAsync(HttpMethod.Get,
+            "fapi/v1/order",
+            new()
+            {
+                ["symbol"] = NormalizeSymbol(symbol),
+                ["origClientOrderId"] = clientOrderId
+            },
+            ct));
+
+    public async Task CancelOrderAsync(string symbol, string orderId, CancellationToken ct)
+        => _ = await SendSignedAsync(HttpMethod.Delete, "fapi/v1/order", new() { ["symbol"] = NormalizeSymbol(symbol), ["orderId"] = orderId }, ct);
+
+    public async Task CancelAlgoOrderAsync(string symbol, string algoOrderId, CancellationToken ct)
+        => _ = await SendSignedAsync(HttpMethod.Delete, "fapi/v1/algoOrder", new() { ["symbol"] = NormalizeSymbol(symbol), ["algoId"] = algoOrderId }, ct);
+
+    public async Task<IReadOnlyCollection<BinanceOpenOrder>> GetOpenOrdersAsync(string symbol, CancellationToken ct)
+    {
+        using var document = JsonDocument.Parse(
+            await SendSignedAsync(
+                HttpMethod.Get, 
+                "fapi/v1/openOrders", 
+                new() { ["symbol"] = NormalizeSymbol(symbol) }, 
+                ct));
+        
+        return document.RootElement.EnumerateArray()
+            .Select(p => new BinanceOpenOrder
+            {
+                Symbol = StringValue(p, "symbol"),
+                OrderId = FlexibleString(p, "orderId"),
+                ClientOrderId = StringValue(p, "clientOrderId"),
+                Type = StringValue(p, "type"),
+                Side = StringValue(p, "side"),
+                PositionSide = StringValue(p, "positionSide"),
+                Price = NumberValue(p, "price"),
+                Quantity = NumberValue(p, "origQty"),
+                CreatedAtUtc = UnixTime(LongValue(p, "time")),
+                UpdateTimeUtc = UnixTime(LongValue(p, "updateTime") ?? LongValue(p, "time"))
+            }).ToArray();
+    }
+
+    public async Task<IReadOnlyCollection<BinanceOpenAlgoOrder>> GetOpenAlgoOrdersAsync(string symbol, CancellationToken ct)
+    {
+        using var document = JsonDocument.Parse(
+            await SendSignedAsync(
+                HttpMethod.Get, 
+                "fapi/v1/openAlgoOrders", 
+                new() { ["symbol"] = NormalizeSymbol(symbol) }, 
+                ct));
+        
+        return document.RootElement.EnumerateArray()
+            .Select(o => new BinanceOpenAlgoOrder
+            {
+                Symbol = StringValue(o, "symbol"),
+                AlgoOrderId = FlexibleString(o, "algoId"),
+                ClientAlgoId = StringValue(o, "clientAlgoId"),
+                PositionSide = StringValue(o, "positionSide"),
+                Status = StringValue(o, "algoStatus"),
+                TriggerPrice = NumberValue(o, "triggerPrice"),
+                Quantity = NumberValue(o, "quantity"),
+                OrderType = StringValue(o, "orderType")
+            }).ToArray();
+    }
+
+    public async Task<BinanceSymbolFilters> GetSymbolFiltersAsync(string symbol, CancellationToken ct)
+    {
+        var normalizedSymbol = NormalizeSymbol(symbol);
+        
+        using var document = JsonDocument.Parse(
+            await SendUnsignedAsync(
+                "fapi/v1/exchangeInfo", 
+                new() { ["symbol"] = normalizedSymbol }, 
+                ct));
+       
+        var symbolElement = document.RootElement.GetProperty("symbols").EnumerateArray()
+            .FirstOrDefault(e => StringValue(e, "symbol")
+            .Equals(normalizedSymbol, StringComparison.OrdinalIgnoreCase));
+        if (symbolElement.ValueKind == JsonValueKind.Undefined)
+            throw new InvalidOperationException($"Binance exchange info does not contain symbol '{normalizedSymbol}'.");
+
+        var filters = symbolElement.GetProperty("filters").EnumerateArray().ToArray();
+        var priceFilter = filters.FirstOrDefault(e => StringValue(e, "filterType") == "PRICE_FILTER");
+        var lotSizeFilter = filters.FirstOrDefault(e => StringValue(e, "filterType") == "LOT_SIZE");
+
+        if (priceFilter.ValueKind == JsonValueKind.Undefined || lotSizeFilter.ValueKind == JsonValueKind.Undefined)
+            throw new InvalidOperationException($"Required exchange filters are missing for symbol '{normalizedSymbol}'.");
+
+        return new BinanceSymbolFilters
+        {
+            TickSize = NumberValue(priceFilter, "tickSize"),
+            StepSize = NumberValue(lotSizeFilter, "stepSize"),
+            MinQuantity = NumberValue(lotSizeFilter, "minQty")
+        };
+    }
+
+    public async Task SetHedgeModeAsync(CancellationToken ct)
+    {
+        var currentModeJson = await SendSignedAsync(HttpMethod.Get,
+            "fapi/v1/positionSide/dual",
+            new(),
+            ct);
+
+        using (var document = JsonDocument.Parse(currentModeJson))
+        {
+            if (document.RootElement.TryGetProperty("dualSidePosition", out var dualSidePosition) 
+                && dualSidePosition.ValueKind is JsonValueKind.True)
+                return;
+        }
+
+        try
+        {
+            _ = await SendSignedAsync(HttpMethod.Post,
+                "fapi/v1/positionSide/dual",
+                new() { ["dualSidePosition"] = "true" },
+                ct);
+        }
+        catch (BinanceApiException ex) when (IsNoNeedToChangePositionSide(ex))
+        {}
+    }
+
+    public async Task SetLeverageAsync(string symbol, int leverage, CancellationToken ct)
+        => _ = await SendSignedAsync(HttpMethod.Post, 
+                "fapi/v1/leverage", 
+                new() { ["symbol"] = NormalizeSymbol(symbol), ["leverage"] = leverage.ToString(CultureInfo.InvariantCulture) },
+                ct);
+
+    public async Task<IReadOnlyCollection<BinancePositionRisk>> GetPositionRiskAsync(string symbol, CancellationToken ct)
+    {
+        using var document = JsonDocument.Parse(
+            await SendSignedAsync(HttpMethod.Get, 
+                "fapi/v2/positionRisk", 
+                new() { ["symbol"] = NormalizeSymbol(symbol) },
+                ct));
+        
+        return document.RootElement.EnumerateArray()
+            .Select(e => new BinancePositionRisk
+            {
+                Symbol = StringValue(e, "symbol"),
+                PositionSide = StringValue(e, "positionSide"),
+                PositionAmount = NumberValue(e, "positionAmt"),
+                EntryPrice = NumberValue(e, "entryPrice"),
+                MarkPrice = NumberValue(e, "markPrice")
+            }).ToArray();
+    }
+
+    private async Task<string> SendUnsignedAsync(string endpoint, Dictionary<string, string> parameters, CancellationToken ct)
+    {
+        using var response = await _httpClient.GetAsync($"{endpoint}?{BuildQueryString(parameters)}", ct);
+       
+        return await ReadResponseAsync(response, endpoint, ct);
+    }
+
+    private async Task<string> SendSignedAsync(HttpMethod method, string endpoint, Dictionary<string, string> parameters, CancellationToken ct)
+    {
+        try
+        {
+            return await SendSignedOnceAsync(method, endpoint, parameters, ct);
+        }
+        catch (BinanceApiException ex) when (IsTimestampOutsideReceiveWindow(ex))
+        {
+            await SynchronizeServerTimeAsync(ct);
+            
+            return await SendSignedOnceAsync(method, endpoint, parameters, ct);
+        }
+    }
+
+    private async Task<string> SendSignedOnceAsync(HttpMethod method, string endpoint, Dictionary<string, string> parameters, CancellationToken ct)
+    {
+        parameters["recvWindow"] = _options.ReceiveWindow.ToString(CultureInfo.InvariantCulture);
+        parameters["timestamp"] = CurrentBinanceTimestampMilliseconds().ToString(CultureInfo.InvariantCulture);
+
+        var query = BuildQueryString(parameters);
+        var signedQuery = $"{query}&signature={Sign(query)}";
+
+        using var request = new HttpRequestMessage(method, $"{endpoint}?{signedQuery}");
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        
+        using var response = await _httpClient.SendAsync(request, ct);
+       
+        return await ReadResponseAsync(response, endpoint, ct);
+    }
+
+    private async Task SynchronizeServerTimeAsync(CancellationToken ct)
+    {
+        await _timeSyncGate.WaitAsync(ct);
+
+        try
+        {
+            var requestStartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+            using var document = JsonDocument.Parse(await SendUnsignedAsync("fapi/v1/time", new(), ct));
+
+            var requestCompletedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+            if (!document.RootElement.TryGetProperty("serverTime", out var serverTimeElement) 
+                || !serverTimeElement.TryGetInt64(out var serverTime))
+                throw new InvalidOperationException("Binance server time response does not contain a valid serverTime.");
+
+            var localMidpoint = requestStartedAt + ((requestCompletedAt - requestStartedAt) / 2);
+            Interlocked.Exchange(ref _serverTimeOffsetMilliseconds, serverTime - localMidpoint);
+        }
+        finally
+        {
+            _timeSyncGate.Release();
+        }
+    }
+
+    private long CurrentBinanceTimestampMilliseconds()
+        => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Interlocked.Read(ref _serverTimeOffsetMilliseconds);
+
+    private static async Task<string> ReadResponseAsync(HttpResponseMessage response, string operation, CancellationToken ct)
+    {
+        var body = await response.Content.ReadAsStringAsync(ct);
+        if (!response.IsSuccessStatusCode)
+            throw new BinanceApiException(response.StatusCode, body, operation);
+
+        return body;
+    }
+
+    private string Sign(string query)
+    {
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(_options.SecretKey));
+       
+        return Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(query))).ToLowerInvariant();
+    }
+
+    private static string BuildQueryString(IEnumerable<KeyValuePair<string, string>> parameters)
+        => string.Join("&", parameters.OrderBy(p => p.Key, StringComparer.Ordinal)
+            .Select(p => $"{Uri.EscapeDataString(p.Key)}={Uri.EscapeDataString(p.Value)}"));
+
+    private static string NormalizeSymbol(string symbol)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(symbol);
+        return symbol.Trim().ToUpperInvariant();
+    }
+
+    private static string DecimalString(decimal value)
+        => value.ToString("0.########", CultureInfo.InvariantCulture);
+
+    private static string StringValue(JsonElement element, string name)
+        => element.TryGetProperty(name, out var value) ? value.GetString() ?? string.Empty : string.Empty;
+
+    private static string FlexibleString(JsonElement element, string name)
+        => !element.TryGetProperty(name, out var value)
+            ? string.Empty
+            : value.ValueKind == JsonValueKind.String
+                ? value.GetString() ?? string.Empty
+                : value.GetRawText();
+
+    private static decimal NumberValue(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value))
+            return 0;
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number))
+            return number;
+
+        return decimal.TryParse(value.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out number)
+            ? number
+            : 0;
+    }
+
+    private static long? LongValue(JsonElement element, string name)
+    {
+        if (!element.TryGetProperty(name, out var value))
+            return null;
+
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number))
+            return number;
+
+        return long.TryParse(value.GetString(), out number)
+            ? number
+            : null;
+    }
+
+    private static DateTime UnixTime(long? milliseconds)
+        => milliseconds is > 0
+            ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds.Value).UtcDateTime
+            : DateTime.UnixEpoch;
+
+    private static BinanceOrderResult ParseOrder(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var r = document.RootElement;
+
+        return new BinanceOrderResult
+        {
+            Symbol = StringValue(r, "symbol"),
+            ClientOrderId = StringValue(r, "clientOrderId"),
+            OrderId = FlexibleString(r, "orderId"),
+            Status = StringValue(r, "status"),
+            AveragePrice = NumberValue(r, "avgPrice"),
+            ExecutedQuantity = NumberValue(r, "executedQty"),
+            CumulativeQuoteQuantity = NumberValue(r, "cumQuote")
+        };
+    }
+
+    private static BinanceAlgoOrderResult ParseAlgo(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        var root = document.RootElement;
+
+        return new BinanceAlgoOrderResult
+        {
+            Symbol = StringValue(root, "symbol"),
+            ClientOrderId = StringValue(root, "clientAlgoId"),
+            AlgoOrderId = FlexibleString(root, "algoId"),
+            Status = StringValue(root, "status")
+        };
+    }
+
+    public async Task<decimal> GetMarkPriceAsync(string symbol, CancellationToken ct)
+    {
+        var normalizedSymbol = NormalizeSymbol(symbol);
+
+        using var document = JsonDocument.Parse(
+            await SendUnsignedAsync(
+                "fapi/v1/premiumIndex",
+                new() { ["symbol"] = normalizedSymbol },
+                ct));
+
+        return NumberValue(document.RootElement, "markPrice");
+    }
+
+    public async Task<IReadOnlyCollection<BinanceTradeFill>> GetTradeFillsForOrderAsync(string symbol, string orderId, CancellationToken ct)
+    {
+        using var document = JsonDocument.Parse(
+            await SendSignedAsync(HttpMethod.Get,
+                "fapi/v1/userTrades",
+                new()
+                {
+                    ["symbol"] = NormalizeSymbol(symbol),
+                    ["orderId"] = orderId
+                },
+                ct));
+
+        return document.RootElement.EnumerateArray()
+            .Select(r => new BinanceTradeFill
+            {
+                Symbol = StringValue(r, "symbol"),
+                OrderId = FlexibleString(r, "orderId"),
+                Price = NumberValue(r, "price"),
+                Quantity = NumberValue(r, "qty"),
+                QuoteQuantity = NumberValue(r, "quoteQty")
+            })
+            .ToArray();
+    }
+
+    private static bool IsTimestampOutsideReceiveWindow(BinanceApiException exception)
+        => exception.ResponseBody.Contains("\"code\":-1021", StringComparison.Ordinal);
+
+    private static bool IsNoNeedToChangePositionSide(BinanceApiException exception)
+        => exception.ResponseBody.Contains("\"code\":-4059", StringComparison.Ordinal);
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Subscribers\UserStreamOrderSubscriber.cs
+========================================================================================================================
+
+
+using StackExchange.Redis;
+using System.Globalization;
+using System.Text.Json;
+using TradingSystem.Application.Events;
+using TradingSystem.Application.Orders;
+using TradingSystem.Binance.Execution.Models;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+using TradingSystem.Contracts.Messaging;
+using TradingSystem.HistoricalDatabase.EventStore;
+using TradingSystem.HistoricalDatabase.Models;
+using TradingSystem.HistoricalDatabase.Models.Enums;
+using TradingSystem.Observability.Environment;
+using TradingSystem.Observability.History.Models;
+using TradingSystem.Observability.Pipeline;
+using TradingSystem.Prometheus.PrometheusMetrics;
+
+namespace StrategyService.Subscribers;
+
+public sealed class UserStreamOrderSubscriber(
+    IConnectionMultiplexer redis,
+    IEnumerable<IBotOrderEventHandler> orderEventHandlers,
+    IEventDeduplicationStore eventDeduplication,
+    ITradingPipelineRecorder history,
+    IHistoricalEventSink historicalEvents,
+    TradingMetrics metrics,
+    ITradingEnvironmentProvider environment,
+    IBotRuntimeConfigurationProvider configProvider,
+    LivePositionLifecycleRecorder positionLifecycle,
+    ILogger<UserStreamOrderSubscriber> logger)
+    : BackgroundService
+{
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
+
+    private readonly IReadOnlyDictionary<string, IBotOrderEventHandler> _handlers =
+        orderEventHandlers.ToDictionary(x => x.BotName, StringComparer.OrdinalIgnoreCase);
+
+    protected override async Task ExecuteAsync(CancellationToken ct)
+    {
+        var channel = RedisChannel.Literal(RedisChannels.UserStreamOrder);
+
+        while (!ct.IsCancellationRequested)
+        {
+            var subscriber = redis.GetSubscriber();
+            var subscribed = false;
+
+            try
+            {
+                await subscriber.SubscribeAsync(channel, async (_, message) =>
+                {
+                    if (!message.HasValue || ct.IsCancellationRequested)
+                        return;
+
+                    await ProcessAsync(message.ToString(), ct);
+                });
+
+                subscribed = true;
+                logger.LogInformation("Subscribed to user-stream orders. Channel = {Channel}", channel);
+                await Task.Delay(Timeout.InfiniteTimeSpan, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (RedisException redisEx)
+            {
+                logger.LogWarning(redisEx,
+                    "Could not subscribe to user-stream orders because Redis is unavailable. Channel = {Channel}. Retrying.",
+                    channel);
+            }
+            catch (Exception ex)
+            {
+                logger.LogError(ex,
+                    "User-stream order subscription failed. Channel = {Channel}. Retrying.",
+                    channel);
+            }
+            finally
+            {
+                if (subscribed)
+                {
+                    try
+                    {
+                        await subscriber.UnsubscribeAsync(channel);
+                    }
+                    catch (Exception ex)
+                    {
+                        logger.LogWarning(ex,
+                            "Could not unsubscribe cleanly from user-stream order channel {Channel}",
+                            channel);
+                    }
+                }
+            }
+
+            await DelayBeforeRetryAsync(ct);
+        }
+
+        logger.LogInformation("User-stream order subscriber stopped. Channel = {Channel}", channel);
+    }
+
+    private async Task ProcessAsync(string raw, CancellationToken ct)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+
+            var binance = doc.RootElement.TryGetProperty("binance", out var wrapper)
+                ? wrapper
+                : doc.RootElement;
+
+            var eventType = GetString(binance, "e");
+            if (eventType is not ("ORDER_TRADE_UPDATE" or "ALGO_UPDATE"))
+                return;
+
+            var order = binance.TryGetProperty("o", out var node)
+                ? node
+                : binance.TryGetProperty("ao", out node)
+                    ? node
+                    : binance;
+
+            var clientId = GetString(order, "c")
+                           ?? GetString(order, "clientOrderId")
+                           ?? GetString(order, "clientAlgoId")
+                           ?? GetString(order, "caid");
+
+            if (!BinanceClientOrderId.TryParse(clientId, out var bot, out var role, out var shortId)
+                || !_handlers.TryGetValue(bot, out var handler))
+                return;
+
+            var status = GetString(order, "X")
+                         ?? GetString(order, "orderStatus")
+                         ?? GetString(order, "algoStatus")
+                         ?? GetString(order, "status");
+
+            var normalizedStatus = status?.ToUpperInvariant();
+
+            var orderId = GetString(order, "i")
+                          ?? GetString(order, "orderId")
+                          ?? GetString(order, "algoId");
+
+            var symbol = GetString(order, "s") ?? GetString(order, "symbol") ?? "unknown";
+            var quantity = GetDecimal(order, "q");
+            var executed = GetDecimal(order, "z");
+            var price = FirstPositive(
+                GetDecimal(order, "ap"),
+                GetDecimal(order, "L"),
+                GetDecimal(order, "p"));
+
+            var key = $"{eventType}:{orderId}:{clientId}:{normalizedStatus}:{executed.ToString(CultureInfo.InvariantCulture)}";
+            if (!await eventDeduplication.TryBeginAsync(key, TimeSpan.FromHours(24), ct))
+                return;
+
+            logger.LogInformation(
+                "Processing Binance order event. EventType = {EventType}, Bot = {Bot}, Role = {Role}, ShortId = {ShortId}, Status = {Status}, Executed = {Executed}",
+                eventType, bot, role, shortId, normalizedStatus, executed);
+
+            metrics.OrderEvents.WithLabels(bot, symbol, role, normalizedStatus ?? "unknown").Inc();
+
+            var resolvedEnvironment = await ResolveEnvironmentAsync(bot, ct);
+
+            await history.RecordOrderEventAsync(new OrderEventHistoryRecord(
+                key, bot, shortId, clientId, orderId, role, normalizedStatus,
+                GetString(order, "S"), symbol, resolvedEnvironment, DateTime.UtcNow,
+                price, quantity, executed, raw), ct);
+
+            await historicalEvents.WriteAsync(new HistoricalEvent(
+                Guid.NewGuid(),
+                HistoricalEventType.OrderUpdate,
+                DateTime.UtcNow,
+                resolvedEnvironment,
+                key,
+                bot,
+                null,
+                symbol,
+                shortId,
+                orderId,
+                GetString(order, "S"),
+                normalizedStatus,
+                price,
+                quantity,
+                null,
+                null,
+                new Dictionary<string, object?>
+                {
+                    ["event_type"] = eventType,
+                    ["role"] = role,
+                    ["client_id"] = clientId,
+                    ["executed_quantity"] = executed,
+                    ["average_fill_price"] = GetDecimal(order, "ap"),
+                    ["realized_profit"] = GetDecimal(order, "rp"),
+                    ["commission"] = GetDecimal(order, "n"),
+                    ["commission_asset"] = GetString(order, "N")
+                },
+                raw), ct);
+
+            var actualFill = eventType == "ORDER_TRADE_UPDATE"
+                             && normalizedStatus == "FILLED";
+
+            if (role == "TP" && actualFill)
+                await handler.HandleTpFilledAsync(shortId, executed, ct);
+            else if (role == "TP" && normalizedStatus is "CANCELED" or "EXPIRED" or "REJECTED")
+                await handler.HandleTpTerminalAsync(shortId, normalizedStatus, ct);
+            else if (role == "SL" && actualFill)
+                await handler.HandleSlTriggeredAsync(shortId, ct);
+            else if (role is "S3" or "STOP3" && actualFill)
+                await handler.HandleStop3TriggeredAsync(shortId, ct);
+
+            await positionLifecycle.RecordClosedAsync(bot, shortId, null, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            metrics.ProcessingFailures.WithLabels("user_stream_order", "unknown", ex.GetType().Name).Inc();
+            logger.LogError(ex, "Order event processing failed.");
+        }
+    }
+
+    private async Task<string> ResolveEnvironmentAsync(string botName, CancellationToken ct)
+    {
+        var config = await configProvider.GetAsync(botName, ct);
+
+        return config is not null && !string.IsNullOrWhiteSpace(config.Environment)
+            ? config.Environment.Trim()
+            : environment.EnvironmentName;
+    }
+
+    private static decimal FirstPositive(params decimal[] values)
+        => values.FirstOrDefault(x => x > 0);
+
+    private static string? GetString(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value)
+            ? value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : value.GetRawText()
+            : null;
+
+    private static decimal GetDecimal(JsonElement element, string property) =>
+        element.TryGetProperty(property, out var value)
+        && decimal.TryParse(value.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out var number)
+            ? number
+            : 0m;
+
+    private static async Task DelayBeforeRetryAsync(CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(RetryDelay, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        { }
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Reconciliation\Services\PositionReconciliationService.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+using TradingSystem.Domain.Positions;
+using TradingSystem.Reconciliation.Configuration;
+using TradingSystem.Reconciliation.Contracts;
+using TradingSystem.Reconciliation.Models;
+using TradingSystem.Reconciliation.Models.Enums;
+
+namespace TradingSystem.Reconciliation.Services;
+
+public sealed class PositionReconciliationService(
+    IOptions<ReconciliationOptions> options,
+    IPositionStore positionStore,
+    IExchangeStateProvider exchangeStateProvider,
+    IHealingActionExecutor healerExecutor,
+    IReconciliationFindingStore reconciliationFindingStore,
+    IBotRuntimeConfigurationProvider configProvider)
+{
+    private readonly ReconciliationOptions _options = options.Value;
+
+    public async Task<ReconciliationRunResult> RunAsync(CancellationToken ct)
+    {
+        var startedAtUtc = DateTime.UtcNow;
+        var findings = new List<ReconciliationFinding>();
+        var evaluatedSymbols = new List<string>();
+
+        var liveBots = await ResolveLiveBotsAsync(ct);
+        if (liveBots.Count == 0)
+        {
+            var emptyResult = new ReconciliationRunResult(startedAtUtc, DateTime.UtcNow, findings, 0)
+            {
+                EvaluatedSymbols = []
+            };
+
+            await reconciliationFindingStore.SaveRunAsync(emptyResult, ct);
+            return emptyResult;
+        }
+
+        foreach (var symbol in _options.Symbols.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var remotePositions = await exchangeStateProvider.GetAsync(symbol, ct);
+            var localPositions = await LoadLocalPositionsAsync(symbol, liveBots, ct);
+
+            DetectPositionQuantityFindings(symbol, localPositions, remotePositions.Positions, findings);
+            DetectLocalPositionAndProtectiveOrderFindings(localPositions, remotePositions, findings);
+            DetectOrphanOrders(symbol, localPositions, remotePositions.Orders, findings);
+
+            evaluatedSymbols.Add(symbol);
+        }
+
+        var healedCount = await ExecuteAllowedHealingActionsAsync(findings, ct);
+
+        var result = new ReconciliationRunResult(startedAtUtc, DateTime.UtcNow, findings, healedCount)
+        {
+            EvaluatedSymbols = evaluatedSymbols
+        };
+
+        await reconciliationFindingStore.SaveRunAsync(result, ct);
+        return result;
+    }
+
+    private async Task<IReadOnlyCollection<string>> ResolveLiveBotsAsync(CancellationToken ct)
+    {
+        var result = new List<string>();
+
+        foreach (var bot in _options.Bots.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var config = await configProvider.GetAsync(bot, ct);
+            if (config is null)
+                continue;
+
+            if (config.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase) ||
+                config.Environment.Equals("Production", StringComparison.OrdinalIgnoreCase))
+            {
+                result.Add(bot);
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<IReadOnlyList<BotPosition>> LoadLocalPositionsAsync(
+        string symbol,
+        IReadOnlyCollection<string> liveBots,
+        CancellationToken ct)
+    {
+        var result = new List<BotPosition>();
+
+        foreach (var bot in liveBots)
+        {
+            ct.ThrowIfCancellationRequested();
+
+            var positions = await positionStore.GetAllAsync(bot, ct);
+            result.AddRange(positions.Where(p =>
+                !p.Closed &&
+                p.RemainingQuantity > 0 &&
+                p.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        return result;
+    }
+
+    private void DetectPositionQuantityFindings(
+        string symbol,
+        IReadOnlyCollection<BotPosition> localPositions,
+        IReadOnlyCollection<ExchangePositionSnapshot> remotePositions,
+        ICollection<ReconciliationFinding> findings)
+    {
+        foreach (var side in new[] { "Long", "Short" })
+        {
+            var localForSide = localPositions
+                .Where(p => p.Side.ToString().Equals(side, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
+            var localQuantity = localForSide.Sum(p => Math.Abs(p.RemainingQuantity));
+            var remoteQuantity = remotePositions
+                .Where(p =>
+                    p.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase) &&
+                    p.Side.Equals(side, StringComparison.OrdinalIgnoreCase))
+                .Sum(p => Math.Abs(p.Quantity));
+
+            if (localQuantity == 0 && remoteQuantity > _options.QuantityTolerance)
+            {
+                findings.Add(new ReconciliationFinding(
+                    Guid.NewGuid(),
+                    DateTime.UtcNow,
+                    "UNKNOWN",
+                    symbol,
+                    null,
+                    ReconciliationFindingType.OrphanExchangePosition,
+                    ReconciliationSeverity.Critical,
+                    $"Exchange {side} quantity {remoteQuantity} has no local owner.",
+                    HealingActionType.RequestManualReview,
+                    false));
+
+                continue;
+            }
+
+            if (Math.Abs(remoteQuantity - localQuantity) <= _options.QuantityTolerance)
+                continue;
+
+            var botNames = string.Join(", ", localForSide
+                .Select(x => x.BotName)
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+
+            findings.Add(new ReconciliationFinding(
+                Guid.NewGuid(),
+                DateTime.UtcNow,
+                string.IsNullOrWhiteSpace(botNames) ? "UNKNOWN" : botNames,
+                symbol,
+                null,
+                ReconciliationFindingType.QuantityMismatch,
+                ReconciliationSeverity.Critical,
+                $"Aggregated {side} quantity mismatch. Local = {localQuantity}, exchangeStateProvider = {remoteQuantity}.",
+                HealingActionType.RequestManualReview,
+                false));
+        }
+    }
+
+    private void DetectLocalPositionAndProtectiveOrderFindings(
+        IReadOnlyCollection<BotPosition> localPositions,
+        ExchangeStateSnapshot remote,
+        ICollection<ReconciliationFinding> findings)
+    {
+        var ordersByClientId = remote.Orders
+            .Where(o => !string.IsNullOrWhiteSpace(o.ClientOrderId))
+            .GroupBy(o => o.ClientOrderId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+        foreach (var position in localPositions)
+        {
+            var hasRelatedOrder = EnumerateClientOrderIds(position).Any(ordersByClientId.ContainsKey);
+
+            // FIX: compare the REMOTE position to the CURRENT LOCAL position.
+            // The previous code compared p.Symbol to p.Symbol and p.Side to itself,
+            // which made this true whenever ANY remote position existed.
+            var hasRemoteSidePosition = remote.Positions.Any(p =>
+                p.Symbol.Equals(position.Symbol, StringComparison.OrdinalIgnoreCase) &&
+                p.Side.Equals(position.Side.ToString(), StringComparison.OrdinalIgnoreCase) &&
+                Math.Abs(p.Quantity) > _options.QuantityTolerance);
+
+            if (!hasRemoteSidePosition && !hasRelatedOrder)
+            {
+                findings.Add(ReconciliationFinding.New(
+                    position,
+                    ReconciliationFindingType.StaleLocalPosition,
+                    ReconciliationSeverity.Warning,
+                    "Local position has no exchange position or related open orders.",
+                    HealingActionType.DeleteStaleLocalPosition,
+                    _options.AutoHealStaleLocalPositions));
+
+                continue;
+            }
+
+            if (!position.TpExecuted &&
+                !string.IsNullOrWhiteSpace(position.TpClientId) &&
+                !ordersByClientId.ContainsKey(position.TpClientId))
+            {
+                findings.Add(ReconciliationFinding.New(
+                    position,
+                    ReconciliationFindingType.MissingTakeProfit,
+                    ReconciliationSeverity.Critical,
+                    "Expected take-profit order is missing.",
+                    HealingActionType.RecreateTakeProfit,
+                    _options.AutoHealProtectiveOrders));
+            }
+
+            if (!position.ProtectiveActive)
+                continue;
+
+            // For STOP3 positions, the initial SL is intentionally cancelled after
+            // STOP3 becomes active. Reconciliation must validate the CURRENT
+            // protective order, not always the original SlClientId.
+            var expectedProtectionClientId =
+                position.Stop3Created && !string.IsNullOrWhiteSpace(position.Stop3ClientId)
+                    ? position.Stop3ClientId
+                    : position.SlClientId;
+
+            if (!string.IsNullOrWhiteSpace(expectedProtectionClientId) &&
+                !ordersByClientId.ContainsKey(expectedProtectionClientId))
+            {
+                findings.Add(ReconciliationFinding.New(
+                    position,
+                    ReconciliationFindingType.MissingStopLoss,
+                    ReconciliationSeverity.Critical,
+                    position.Stop3Created
+                        ? "Expected STOP3 protective order is missing."
+                        : "Expected stop-loss order is missing.",
+                    HealingActionType.RecreateStopLoss,
+                    _options.AutoHealProtectiveOrders));
+            }
+        }
+    }
+
+    private static void DetectOrphanOrders(
+        string symbol,
+        IReadOnlyCollection<BotPosition> localPositions,
+        IReadOnlyCollection<ExchangeOrderSnapshot> remoteOrders,
+        ICollection<ReconciliationFinding> findings)
+    {
+        var knownClientOrderIds = localPositions
+            .SelectMany(EnumerateClientOrderIds)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var order in remoteOrders.Where(o =>
+                     o.ClientOrderId.StartsWith("BOT", StringComparison.OrdinalIgnoreCase) &&
+                     !knownClientOrderIds.Contains(o.ClientOrderId)))
+        {
+            findings.Add(new ReconciliationFinding(
+                Guid.NewGuid(),
+                DateTime.UtcNow,
+                ResolveBot(order.ClientOrderId),
+                symbol,
+                null,
+                ReconciliationFindingType.OrphanExchangeOrder,
+                ReconciliationSeverity.Critical,
+                $"Exchange order '{order.ClientOrderId}' is not represented in active local state.",
+                HealingActionType.RequestManualReview,
+                false));
+        }
+    }
+
+    private async Task<int> ExecuteAllowedHealingActionsAsync(
+        IEnumerable<ReconciliationFinding> findings,
+        CancellationToken ct)
+    {
+        var healedCount = 0;
+
+        foreach (var finding in findings.Where(f => f.AutoHealAllowed))
+        {
+            ct.ThrowIfCancellationRequested();
+
+            if (await healerExecutor.ExecuteAsync(finding, ct))
+                healedCount++;
+        }
+
+        return healedCount;
+    }
+
+    public static IEnumerable<string> EnumerateClientOrderIds(BotPosition position)
+    {
+        var values = new[]
+        {
+            position.ParentClientId,
+            position.TpClientId,
+            position.SlClientId,
+            position.Stop3ClientId,
+            position.CloseClientId
+        };
+
+        return values.Where(v => !string.IsNullOrWhiteSpace(v))!;
+    }
+
+    private static string ResolveBot(string clientOrderId)
+    {
+        var separator = clientOrderId.IndexOf('_');
+
+        return separator > 0
+            ? clientOrderId[..separator]
+            : clientOrderId.Length >= 7
+                ? clientOrderId[..7]
+                : "UNKNOWN";
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Reliability\SafeHealingActionExecutor.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Reconciliation.Configuration;
+using TradingSystem.Reconciliation.Contracts;
+using TradingSystem.Reconciliation.Models;
+using TradingSystem.Reconciliation.Models.Enums;
+using TradingSystem.Reconciliation.Services;
+
+namespace StrategyService.Reliability;
+
+public sealed class SafeHealingActionExecutor(
+    IPositionStore postionStore,
+    IExchangeStateProvider exchangeStateProvider,
+    LivePositionLifecycleRecorder positionLifecycleRecorder,
+    IOptions<ReconciliationOptions> options,
+    TimeProvider time,
+    ILogger<SafeHealingActionExecutor> logger)
+    : IHealingActionExecutor
+{
+    private readonly ReconciliationOptions _options = options.Value;
+
+    public async Task<bool> ExecuteAsync(ReconciliationFinding finding, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+
+        if (finding.SuggestedAction != HealingActionType.DeleteStaleLocalPosition || string.IsNullOrWhiteSpace(finding.ShortId))
+            return false;
+
+        var position = await postionStore.GetAsync(finding.BotName, finding.ShortId, ct);
+        if (position is null)
+        {
+            logger.LogInformation("Stale local-position healing is already satisfied because the local position is absent. Bot = {Bot}, Position = {Position}, Finding = {FindingId}", finding.BotName, finding.ShortId, finding.Id);
+            return true;
+        }
+
+        if (position.Closed)
+        {
+            logger.LogInformation("Stale local-position healing is already satisfied because the local position is closed. Bot = {Bot}, Position = {Position}, Finding = {FindingId}", finding.BotName, finding.ShortId, finding.Id);
+            return true;
+        }
+
+        var remote = await exchangeStateProvider.GetAsync(position.Symbol, ct);
+
+        var hasRemoteSidePosition = remote.Positions.Any(remote => remote.Symbol.Equals(position.Symbol, StringComparison.OrdinalIgnoreCase)
+            && remote.Side.Equals(position.Side.ToString(), StringComparison.OrdinalIgnoreCase) 
+            && Math.Abs(remote.Quantity) > _options.QuantityTolerance);
+        if (hasRemoteSidePosition)
+        {
+            logger.LogWarning("Automatic stale-position healing refused because Binance exposure exists again. Bot = {Bot}, Position = {Position}, Symbol = {Symbol}", position.BotName, position.ShortId, position.Symbol);
+            return false;
+        }
+
+        var knownClientIds = PositionReconciliationService.EnumerateClientOrderIds(position).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        var hasRelatedOpenOrder = remote.Orders.Any(o => !string.IsNullOrWhiteSpace(o.ClientOrderId) && knownClientIds.Contains(o.ClientOrderId));
+        if (hasRelatedOpenOrder)
+        {
+            logger.LogWarning("Automatic stale-position healing refused because a related Binance order exists again. Bot = {Bot}, Position = {Position}, Symbol = {Symbol}", position.BotName, position.ShortId, position.Symbol);
+            return false;
+        }
+
+        var now = time.GetUtcNow().UtcDateTime;
+        position.MarkClosed("RECONCILIATION_STALE_LOCAL_POSITION", now);
+
+        await postionStore.SaveAsync(position, ct);
+       
+        await positionLifecycleRecorder.RecordClosedAsync(position.BotName, position.ShortId, "RECONCILIATION_STALE_LOCAL_POSITION", ct);
+
+        logger.LogWarning("Stale local position marked closed after Binance revalidation. Bot = {Bot}, Position = {Position}, Symbol = {Symbol}, Finding = {FindingId}", position.BotName, position.ShortId, position.Symbol, finding.Id);
+
+        return true;
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Reliability\BinanceExchangeStateProvider.cs
+========================================================================================================================
+
+
+using TradingSystem.Binance.Orders.Contracts;
+using TradingSystem.Reconciliation.Contracts;
+using TradingSystem.Reconciliation.Models;
+
+namespace StrategyService.Reliability;
+
+public sealed class BinanceExchangeStateProvider(
+    IBinanceFuturesOrderClient ordersClient) 
+    : IExchangeStateProvider
+{
+    public async Task<ExchangeStateSnapshot> GetAsync(string symbol, CancellationToken ct)
+    {
+        var positionsTask = ordersClient.GetPositionRiskAsync(symbol, ct);
+        var normalOpenOrdersTask = ordersClient.GetOpenOrdersAsync(symbol, ct);
+        var algoOrdersTask = ordersClient.GetOpenAlgoOrdersAsync(symbol, ct);
+
+        await Task.WhenAll(positionsTask, normalOpenOrdersTask, algoOrdersTask);
+
+        var positions = (await positionsTask).Where(x => x.PositionAmount != 0)
+            .Select(x => new ExchangePositionSnapshot(x.Symbol, x.PositionSide, Math.Abs(x.PositionAmount), x.EntryPrice))
+            .ToArray();
+
+        var normal = (await normalOpenOrdersTask).Select(x => new ExchangeOrderSnapshot(x.Symbol, x.ClientOrderId, x.Type, x.Quantity, null));
+        var algo = (await algoOrdersTask).Select(x => new ExchangeOrderSnapshot(x.Symbol, x.ClientAlgoId, x.OrderType, x.Quantity, x.TriggerPrice));
+
+        return new ExchangeStateSnapshot(positions, normal.Concat(algo).ToArray());
+    }
+}
+
+
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Domain\Positions\BotPosition.cs
+========================================================================================================================
+
+
+using TradingSystem.Domain.Enums;
+
+namespace TradingSystem.Domain.Positions;
+
+public sealed class BotPosition
+{
+    public required string ShortId { get; init; }
+    public required string BotName { get; init; }
+    public required string Symbol { get; init; }
+    public required PositionSide Side { get; init; }
+    public required PositionMode Mode { get; init; }
+    public decimal Quantity { get; set; }
+    public decimal RemainingQuantity { get; set; }
+    public decimal? EntryPrice { get; set; }
+    public string? ParentClientId { get; set; }
+    public string? ParentOrderId { get; set; }
+    public string? TpClientId { get; set; }
+    public string? TpOrderId { get; set; }
+    public decimal? TpPrice { get; set; }
+    public string? TpStatus { get; set; }
+    public bool TpExecuted { get; set; }
+    public string? SlClientId { get; set; }
+    public string? SlOrderId { get; set; }
+    public decimal? SlPrice { get; set; }
+    public string? SlStatus { get; set; }
+    public bool SlExecuted { get; set; }
+    public string? Stop3ClientId { get; set; }
+    public string? Stop3OrderId { get; set; }
+    public decimal? Stop3Current { get; set; }
+    public decimal? Stop3Initial { get; set; }
+    public decimal? Stop3Previous { get; set; }
+    public decimal? Stop3NewPending { get; set; }
+    public string? Stop3Status { get; set; }
+    public bool Stop3Created { get; set; }
+    public bool Stop3Pending { get; set; }
+    public int TrailCount { get; set; }
+    public bool TrailingInProgress { get; set; }
+    public string? CloseClientId { get; set; }
+    public string? CloseOrderId { get; set; }
+    public string? CloseStatus { get; set; }
+    public bool ProtectiveActive { get; set; }
+    public bool ManualPosition { get; set; }
+    public bool Closed { get; set; }
+    public PositionStatus Status { get; set; } = PositionStatus.New;
+    public string? Source { get; set; }
+    public DateTime CreatedAtUtc { get; init; }
+    public DateTime? UpdatedAtUtc { get; set; }
+    public DateTime? ParentFilledAtUtc { get; set; }
+    public DateTime? TpFilledAtUtc { get; set; }
+    public DateTime? SlTriggeredAtUtc { get; set; }
+    public DateTime? Stop3TriggeredAtUtc { get; set; }
+    public DateTime? ClosedAtUtc { get; set; }
+    public decimal? SignalCandleHigh { get; set; }
+    public decimal? SignalCandleLow { get; set; }
+    public long? SignalCandleCloseTime { get; set; }
+    public bool HighReached { get; set; }
+
+    public void MarkTpFilled(decimal executedQuantity, DateTime occurredAtUtc)
+    {
+        if (executedQuantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(executedQuantity));
+
+        if (Closed)
+            return;
+
+        var currentRemaining = RemainingQuantity > 0 ? RemainingQuantity : Quantity;
+        if (executedQuantity > currentRemaining)
+            throw new InvalidOperationException($"TP executed quantity {executedQuantity} exceeds remaining quantity {currentRemaining}.");
+
+        RemainingQuantity = currentRemaining - executedQuantity;
+        TpExecuted = true;
+        TpStatus = "FILLED";
+        TpFilledAtUtc = occurredAtUtc;
+        UpdatedAtUtc = occurredAtUtc;
+
+        if (RemainingQuantity == 0)
+        {
+            MarkClosed("TAKE_PROFIT_FILLED", occurredAtUtc);
+            return;
+        }
+
+        Status = PositionStatus.Open;
+    }
+
+    public void MarkTpOrderTerminal(string status, DateTime occurredAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(status);
+       
+        TpStatus = status;
+        ProtectiveActive = false;
+        UpdatedAtUtc = occurredAtUtc;
+    }
+
+    public void MarkClosing(DateTime occurredAtUtc)
+    {
+        if (Closed)
+            return;
+
+        Status = PositionStatus.Closing;
+        UpdatedAtUtc = occurredAtUtc;
+    }
+
+    public void MarkClosed(string reason, DateTime occurredAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        
+        Closed = true;
+        RemainingQuantity = 0;
+        ProtectiveActive = false;
+        CloseStatus = reason;
+        Status = PositionStatus.Closed;
+        ClosedAtUtc = occurredAtUtc;
+        UpdatedAtUtc = occurredAtUtc;
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Services\TradingSignalHandler.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Engine;
+using TradingSystem.Application.Engine.Models;
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Application.Strategies;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+using TradingSystem.Domain.Signals;
+using TradingSystem.Observability.Environment;
+using TradingSystem.Observability.History.Models;
+using TradingSystem.Observability.Pipeline;
+
+namespace StrategyService.Services;
+
+public sealed class TradingSignalHandler(
+    TradingEngine engine,
+    TradingStrategyRegistry strategyRegistry,
+    ITradingPipelineRecorder tradingHistory,
+    ITradingEnvironmentProvider environment,
+    IBotRuntimeConfigurationProvider configurations,
+    ITradingSignalContextAccessor signalContext,
+    TelegramTradingEngineNotifier telegramNotifier,
+    ILogger<TradingSignalHandler> logger)
+    : ITradingSignalHandler
+{
+    public async Task<bool> HandleAsync(TradeSignal signal, CancellationToken ct)
+    {
+        var strategyVersion = ResolveStrategyVersion(signal.BotName);
+        
+        await TryRecordSignalAsync(signal, strategyVersion, ct);
+        
+        using var contextScope = signalContext.Push(new TradingSignalExecutionContext(signal.SignalId, strategyVersion, signal.Source));
+        
+        TradingEngineResult result;
+
+        try 
+        { 
+            result = await engine.ProcessSignalAsync(signal, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) 
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            await TryRecordDecisionAsync(
+                signal, 
+                strategyVersion, 
+                "Failed", 
+                ex.Message,
+                new Dictionary<string, object?> { ["exceptionType"] = ex.GetType().FullName }, 
+                ct);
+           
+            logger.LogError(ex, "Signal handler failed. Id = {Id} Bot = {Bot}", signal.SignalId, signal.BotName);
+
+            if (IsTransientInfrastructureFailure(ex))
+                throw;
+
+            return false;
+        }
+
+        var finalDecision = ResolveFinalDecision(result);
+        
+        await TryRecordDecisionAsync(
+            signal, 
+            strategyVersion, 
+            finalDecision, 
+            result.Reason,
+            new Dictionary<string, object?>
+            {
+                ["succeeded"] = result.Succeeded,
+                ["openedPosition"] = result.OpenedPosition,
+                ["duplicate"] = result.Duplicate,
+                ["shortId"] = result.ShortId
+            }, ct);
+
+        await TryNotifyFinalOutcomeAsync(signal, finalDecision, result.Reason, ct);
+
+        logger.LogInformation("Signal processed. Id = {Id} Bot = {Bot} Opened = {Opened} Duplicate = {Duplicate} Reason = {Reason}", signal.SignalId, signal.BotName, result.OpenedPosition, result.Duplicate, result.Reason);
+
+        return result.Succeeded;
+    }
+
+    private async Task TryNotifyFinalOutcomeAsync(TradeSignal signal, string finalDecision, string? reason, CancellationToken ct)
+    {
+        try 
+        { 
+            await telegramNotifier.FinalOutcomeAsync(signal, finalDecision, reason, ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) 
+        { 
+            throw; 
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Final Telegram outcome notification failed. SignalId = {SignalId}", signal.SignalId);
+        }
+    }
+
+    private async Task TryRecordSignalAsync(TradeSignal signal, string strategyVersion, CancellationToken ct)
+    {
+        try
+        {
+            var metadata = signal.Metadata.ToDictionary(x => x.Key, x => (object?)x.Value, StringComparer.OrdinalIgnoreCase);
+            metadata["receivedAtUtc"] = DateTime.UtcNow;
+           
+            await tradingHistory.RecordSignalAsync(new SignalHistoryRecord(
+                SignalId: signal.SignalId,
+                BotName: signal.BotName,
+                StrategyVersion: strategyVersion,
+                Symbol: signal.Symbol,
+                Side: signal.Side.ToString(),
+                Source: signal.Source,
+                Environment: await ResolveEnvironmentAsync(signal.BotName, ct),
+                SignalTimeUtc: signal.GeneratedAtUtc,
+                ReferencePrice: signal.SuggestedPrice,
+                CandleOpenTimeUtc: null,
+                Interval: null,
+                Reason: null,
+                RawPayload: signal.RawPayload,
+                Metadata: metadata), ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) 
+        { 
+            throw; 
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Signal tradingHistory could not be recorded. SignalId = {SignalId}", signal.SignalId);
+        }
+    }
+
+    private async Task TryRecordDecisionAsync(
+        TradeSignal signal, 
+        string strategyVersion, 
+        string decision, 
+        string? reason,
+        IReadOnlyDictionary<string, object?>? metadata, 
+        CancellationToken ct)
+    {
+        try
+        {
+            await tradingHistory.RecordDecisionAsync(new DecisionHistoryRecord(
+                SignalId: signal.SignalId,
+                BotName: signal.BotName,
+                StrategyVersion: strategyVersion,
+                Symbol: signal.Symbol,
+                Side: signal.Side.ToString(),
+                Decision: decision,
+                Reason: reason,
+                Environment: await ResolveEnvironmentAsync(signal.BotName, ct),
+                DecidedAtUtc: DateTime.UtcNow,
+                MarkPrice: null,
+                Parameters: null,
+                Metadata: metadata), ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) 
+        { 
+            throw; 
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Final signal decision could not be recorded. SignalId = {SignalId}", signal.SignalId);
+        }
+    }
+
+    private async Task<string> ResolveEnvironmentAsync(string botName, CancellationToken ct)
+    {
+        var config = await configurations.GetAsync(botName, ct);
+
+        return config is not null && !string.IsNullOrWhiteSpace(config.Environment)
+            ? config.Environment.Trim()
+            : environment.EnvironmentName;
+    }
+
+    private static bool IsTransientInfrastructureFailure(Exception ex)
+    {
+        for (var current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is TimeoutException)
+                return true;
+
+            var typeName = current.GetType().FullName ?? current.GetType().Name;
+            if (typeName.StartsWith("Npgsql.", StringComparison.Ordinal) 
+                || typeName.StartsWith("StackExchange.Redis.", StringComparison.Ordinal))
+                return true;
+
+            if (current.Message.Contains("EventStore remained unavailable", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return false;
+    }
+
+    private string ResolveStrategyVersion(string botName)
+    {
+        try 
+        { 
+            return strategyRegistry.GetRequired(botName).Metadata.Version;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Strategy version could not be resolved for bot {Bot}. History will use 'unknown'.", botName);
+           
+            return "unknown";
+        }
+    }
+
+    private static string ResolveFinalDecision(TradingEngineResult result)
+    {
+        if (result.Duplicate) 
+            return "Duplicate";
+       
+        if (result.OpenedPosition) 
+            return "Open";
+       
+        if (IsTimestampRejection(result.Reason))
+            return "Rejected";
+       
+        if (result.Succeeded) 
+            return "Block";
+       
+        return "Failed";
+    }
+
+    private static bool IsTimestampRejection(string? reason)
+        => reason?.Contains("Signal is stale", StringComparison.OrdinalIgnoreCase) == true ||
+           reason?.Contains("Signal timestamp is in the future", StringComparison.OrdinalIgnoreCase) == true;
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Application\Execution\Contracts\ITradingSignalHandler.cs
+========================================================================================================================
+
+
+using TradingSystem.Domain.Signals;
+
+namespace TradingSystem.Application.Execution.Contracts;
+
+public interface ITradingSignalHandler
+{
+    Task<bool> HandleAsync(TradeSignal signal, CancellationToken ct);
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8011\Bot8011TradeExecutor.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8011.Configuration;
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution;
+using TradingSystem.Domain.Enums;
+
+namespace StrategyService.Bots.Bot8011;
+
+public sealed class Bot8011TradeExecutor(
+    IOptions<Bot8011Options> options, 
+    BinanceProtectedPositionService protectedPositionExecution, 
+    IPositionStore positionStore, 
+    IClock clock, 
+    ILogger<Bot8011TradeExecutor> logger)
+    :IBotTradeExecutor
+{
+    private readonly Bot8011Options _options = options.Value;
+    
+    public string BotName => _options.BotName;
+    
+    public async Task<TradeExecutionResult> OpenAsync(string symbol, PositionSide side, string? source, CancellationToken ct)
+    {
+        if(!symbol.Equals(_options.Symbol, StringComparison.OrdinalIgnoreCase))
+            return TradeExecutionResult.Failure($"{BotName} does not support {symbol}.");
+        
+        try
+        {
+            var position = await protectedPositionExecution.OpenAsync(BotName, symbol, side, _options.Quantity, _options.TakeProfitPercent, _options.InitialStopLossDistance, ct);
+            position.Source = string.IsNullOrWhiteSpace(source) ? "internal" : source;
+            
+            await positionStore.SaveAsync(position, ct);
+            
+            return TradeExecutionResult.Success(position.ShortId);
+        }
+        catch(Exception ex)
+        {
+            logger.LogError(ex, "BOT8011 open failed.");
+            
+            return TradeExecutionResult.Failure(ex.Message, ex);
+        }
+    }
+    
+    public async Task<TradeExecutionResult> CloseAsync(string id, string reason, CancellationToken ct)
+    {
+        var position = await positionStore.GetAsync(BotName, id, ct);
+        if(position is null)
+            return TradeExecutionResult.Failure($"Position {id} not found.");
+        
+        if(position.Closed)
+            return TradeExecutionResult.Success(id, "Already closed.");
+        
+        try
+        {
+            await protectedPositionExecution.CloseAsync(position, ct);
+            
+            position.MarkClosed(reason, clock.UtcNow);
+            
+            await positionStore.SaveAsync(position, ct);
+            
+            return TradeExecutionResult.Success(id, reason);
+        }
+        catch(Exception ex)
+        {
+            return TradeExecutionResult.Failure(ex.Message, ex);
+        }
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8012\Bot8012TradeExecutor.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8012.Configuration;
+using StrategyService.Bots.Common.TpOnlyGrid;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+
+namespace StrategyService.Bots.Bot8012;
+
+public sealed class Bot8012TradeExecutor(
+    IOptions<Bot8012Options> options,
+    BinanceTpOnlyPositionService tpOnlyPositionService,
+    IPositionStore positionStore,
+    IClock clock,
+    IBotRuntimeConfigurationProvider configProvider)
+    : TpOnlyGridTradeExecutor<Bot8012Options>(options.Value, tpOnlyPositionService, positionStore, clock, configProvider);
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8013\Bot8013TradeExecutor.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8013.Configuration;
+using StrategyService.Bots.Common.TpOnlyGrid;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+
+namespace StrategyService.Bots.Bot8013;
+
+public sealed class Bot8013TradeExecutor(
+    IOptions<Bot8013Options> options,
+    BinanceTpOnlyPositionService tpOnlyPositionService,
+    IPositionStore positionStore,
+    IClock clock,
+    IBotRuntimeConfigurationProvider configProvider)
+    : TpOnlyGridTradeExecutor<Bot8013Options>(options.Value, tpOnlyPositionService, positionStore, clock, configProvider);
+
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8014\Bot8014TradeExecutor.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8014.Configuration;
+using StrategyService.Bots.Common.TpOnlyGrid;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+
+namespace StrategyService.Bots.Bot8014;
+
+public sealed class Bot8014TradeExecutor(
+    IOptions<Bot8014Options> options,
+    BinanceTpOnlyPositionService tpOnlyPositionService,
+    IPositionStore positionStore,
+    IClock clock,
+    IBotRuntimeConfigurationProvider configProvider)
+    : TpOnlyGridTradeExecutor<Bot8014Options>(options.Value, tpOnlyPositionService, positionStore, clock, configProvider);
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8015\Bot8015TradeExecutor.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8015.Configuration;
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution;
+using TradingSystem.Domain.Enums;
+
+namespace StrategyService.Bots.Bot8015;
+
+public sealed class Bot8015TradeExecutor(
+    IOptions<Bot8015Options> options,
+    BinanceProtectedPositionService execution,
+    IPositionStore store,
+    IClock clock,
+    ILogger<Bot8015TradeExecutor> logger)
+    : IBotTradeExecutor
+{
+    private readonly Bot8015Options _options = options.Value;
+
+    public string BotName => _options.BotName;
+
+    public async Task<TradeExecutionResult> OpenAsync(
+        string symbol,
+        PositionSide side,
+        string? source,
+        CancellationToken ct)
+    {
+        if (!symbol.Equals(_options.Symbol, StringComparison.OrdinalIgnoreCase))
+            return TradeExecutionResult.Failure($"{BotName} does not support {symbol}.");
+
+        TradingSystem.Domain.Positions.BotPosition? position = null;
+
+        try
+        {
+            position = await execution.OpenAsync(
+                BotName,
+                symbol,
+                side,
+                _options.Quantity,
+                _options.TpPercent,
+                _options.InitialStopLoss,
+                ct);
+
+            position.Source = string.IsNullOrWhiteSpace(source) ? "internal" : source;
+
+            try
+            {
+                await store.SaveAsync(position, ct);
+            }
+            catch (Exception persistenceException)
+            {
+                try
+                {
+                    await execution.CompensateFailedPersistenceAsync(
+                        position,
+                        CancellationToken.None);
+                }
+                catch (Exception compensationException)
+                {
+                    return TradeExecutionResult.Failure(
+                        $"{BotName} opened '{position.ShortId}' on Binance, local persistence failed, and compensation also failed. Manual reconciliation is required.",
+                        new AggregateException(persistenceException, compensationException));
+                }
+
+                return TradeExecutionResult.Failure(
+                    $"{BotName} opened '{position.ShortId}' on Binance but local persistence failed. Exchange exposure was compensated.",
+                    persistenceException);
+            }
+
+            return TradeExecutionResult.Success(position.ShortId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "BOT8015 open failed.");
+            return TradeExecutionResult.Failure(ex.Message, ex);
+        }
+    }
+
+    public async Task<TradeExecutionResult> CloseAsync(
+        string id,
+        string reason,
+        CancellationToken ct)
+    {
+        var position = await store.GetAsync(BotName, id, ct);
+
+        if (position is null)
+            return TradeExecutionResult.Failure($"Position {id} not found.");
+
+        if (position.Closed)
+            return TradeExecutionResult.Success(id, "Already closed.");
+
+        try
+        {
+            await execution.CloseAsync(position, ct);
+            position.MarkClosed(reason, clock.UtcNow);
+            await store.SaveAsync(position, ct);
+
+            return TradeExecutionResult.Success(id, reason);
+        }
+        catch (Exception ex)
+        {
+            return TradeExecutionResult.Failure(ex.Message, ex);
+        }
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Bot8016\Bot8016TradeExecutor.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8016.Configuration;
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution;
+using TradingSystem.Domain.Enums;
+
+namespace StrategyService.Bots.Bot8016;
+
+public sealed class Bot8016TradeExecutor(
+    IOptions<Bot8016Options> options,
+    Bot8016OrderExecutionService execution,
+    Bot8016SignalContextStore signalContexts,
+    ITradingSignalContextAccessor signalContext,
+    IPositionStore positions,
+    BinanceProtectedPositionService commonOrders,
+    IClock clock,
+    ILogger<Bot8016TradeExecutor> logger)
+    : IBotTradeExecutor
+{
+    private readonly Bot8016Options _options = options.Value;
+
+    public string BotName => _options.BotName;
+
+    public async Task<TradeExecutionResult> OpenAsync(
+        string symbol,
+        PositionSide side,
+        string? source,
+        CancellationToken ct)
+    {
+        if (!symbol.Equals(_options.Symbol, StringComparison.OrdinalIgnoreCase))
+            return TradeExecutionResult.Failure($"{BotName} does not support {symbol}.");
+
+        var current = signalContext.Current;
+        if (current is null || !signalContexts.TryGet(current.SignalId, out var entrySignal))
+            return TradeExecutionResult.Failure("BOT8016 entry context was not available for live execution.");
+
+        if (entrySignal.Side != side)
+            return TradeExecutionResult.Failure("BOT8016 entry context side does not match the approved trading signal.");
+
+        TradingSystem.Domain.Positions.BotPosition? position = null;
+
+        try
+        {
+            position = await execution.OpenAsync(entrySignal, ct);
+            position.Source = string.IsNullOrWhiteSpace(source) ? "alligator" : source.Trim();
+
+            try
+            {
+                await positions.SaveAsync(position, ct);
+            }
+            catch (Exception persistenceException)
+            {
+                try
+                {
+                    await commonOrders.CompensateFailedPersistenceAsync(
+                        position,
+                        CancellationToken.None);
+                }
+                catch (Exception compensationException)
+                {
+                    return TradeExecutionResult.Failure(
+                        $"BOT8016 opened '{position.ShortId}' on Binance, local persistence failed, and compensation also failed. Manual reconciliation is required.",
+                        new AggregateException(persistenceException, compensationException));
+                }
+
+                return TradeExecutionResult.Failure(
+                    $"BOT8016 opened '{position.ShortId}' on Binance but local persistence failed. Exchange exposure was compensated.",
+                    persistenceException);
+            }
+
+            return TradeExecutionResult.Success(position.ShortId, $"BOT8016 opened {side} position.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(
+                exception,
+                "BOT8016 live open failed. Side = {Side}, Symbol = {Symbol}",
+                side,
+                symbol);
+
+            return TradeExecutionResult.Failure(exception.Message, exception);
+        }
+    }
+
+    public async Task<TradeExecutionResult> CloseAsync(
+        string shortId,
+        string reason,
+        CancellationToken ct)
+    {
+        var position = await positions.GetAsync(_options.BotName, shortId, ct);
+        if (position is null)
+            return TradeExecutionResult.Failure($"Position {shortId} not found.");
+
+        if (position.Closed)
+            return TradeExecutionResult.Success(shortId, "Already closed.");
+
+        try
+        {
+            await commonOrders.CloseAsync(position, ct);
+            position.MarkClosed(reason, clock.UtcNow);
+            await positions.SaveAsync(position, ct);
+
+            return TradeExecutionResult.Success(shortId, reason);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "BOT8016 live close failed. ShortId = {ShortId}", shortId);
+            return TradeExecutionResult.Failure(exception.Message, exception);
+        }
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\StrategyService\Bots\Common\TpOnlyGrid\TpOnlyGridTradeExecutor.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Execution;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+using TradingSystem.Domain.Enums;
+
+namespace StrategyService.Bots.Common.TpOnlyGrid;
+
+public abstract class TpOnlyGridTradeExecutor<TOptions>(
+    TOptions options,
+    BinanceTpOnlyPositionService execution,
+    IPositionStore store,
+    IClock clock,
+    IBotRuntimeConfigurationProvider runtimeConfigurationProvider) :
+    IBotTradeExecutor
+    where TOptions : class, ITpOnlyGridBotOptions
+{
+    public string BotName => options.BotName;
+
+    public async Task<TradeExecutionResult> OpenAsync(
+        string symbol,
+        PositionSide side,
+        string? source,
+        CancellationToken ct)
+    {
+        var runtime = await runtimeConfigurationProvider.GetAsync(BotName, ct);
+        var configuredSymbol = runtime?.Symbol ?? options.Symbol;
+
+        if (!symbol.Equals(configuredSymbol, StringComparison.OrdinalIgnoreCase))
+            return TradeExecutionResult.Failure($"{BotName} does not support symbol '{symbol}'.");
+
+        var quantity = runtime?.Quantity ?? options.Quantity;
+        var profitDistance = runtime?.ProfitDistance ?? options.ProfitDistance;
+
+        TradingSystem.Domain.Positions.BotPosition? position = null;
+
+        try
+        {
+            position = await execution.OpenAsync(
+                BotName,
+                symbol,
+                side,
+                quantity,
+                profitDistance,
+                ct);
+
+            position.Source = string.IsNullOrWhiteSpace(source)
+                ? "external"
+                : source.Trim();
+
+            try
+            {
+                await store.SaveAsync(position, ct);
+            }
+            catch (Exception persistenceException)
+            {              
+                Exception? compensationException = null;
+
+                try
+                {
+                    await execution.CompensateFailedPersistenceAsync(
+                        position,
+                        CancellationToken.None);
+                }
+                catch (Exception ex)
+                {
+                    compensationException = ex;
+                }
+
+                if (compensationException is null)
+                {
+                    return TradeExecutionResult.Failure(
+                        $"{BotName} opened '{position.ShortId}' on Binance but local persistence failed. " +
+                        "The exchange position was compensated and closed.",
+                        persistenceException);
+                }
+
+                return TradeExecutionResult.Failure(
+                    $"{BotName} opened '{position.ShortId}' on Binance and local persistence failed. " +
+                    $"Exchange compensation ALSO failed: {compensationException.Message}. " +
+                    "Manual reconciliation is required.",
+                    new AggregateException(persistenceException, compensationException));
+            }
+
+            return TradeExecutionResult.Success(position.ShortId);
+        }
+        catch (Exception ex)
+        {
+            return TradeExecutionResult.Failure(
+                $"{BotName} failed to open {side}: {ex.Message}",
+                ex);
+        }
+    }
+
+    public async Task<TradeExecutionResult> CloseAsync(
+        string shortId,
+        string reason,
+        CancellationToken ct)
+    {
+        var position = await store.GetAsync(BotName, shortId, ct);
+
+        if (position is null)
+            return TradeExecutionResult.Failure($"Position '{shortId}' was not found.");
+
+        if (position.Closed)
+            return TradeExecutionResult.Success(shortId, "Position is already closed.");
+
+        try
+        {
+            await execution.CloseAsync(position, ct);
+
+            position.MarkClosed(reason, clock.UtcNow);
+
+            await store.SaveAsync(position, ct);
+
+            return TradeExecutionResult.Success(shortId, reason);
+        }
+        catch (Exception ex)
+        {
+            return TradeExecutionResult.Failure(
+                $"{BotName} failed to close '{shortId}': {ex.Message}",
+                ex);
+        }
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Application\Execution\TradeExecutorRegistry.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Domain.Enums;
+
+namespace TradingSystem.Application.Execution;
+
+public sealed class TradeExecutorRegistry : ITradeExecutor
+{
+    private readonly IReadOnlyDictionary<string, IBotTradeExecutor> _executors;
+
+    public TradeExecutorRegistry(IEnumerable<IBotTradeExecutor> executors)
+    {
+        var map = new Dictionary<string, IBotTradeExecutor>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var executor in executors)
+        {
+            if (!map.TryAdd(executor.BotName, executor))
+                throw new InvalidOperationException($"Multiple trade executors are registered for bot '{executor.BotName}'.");
+        }
+
+        _executors = map;
+    }
+
+    public Task<TradeExecutionResult> OpenAsync(string botName, string symbol, PositionSide side, string? source, CancellationToken ct)
+         => GetRequired(botName).OpenAsync(symbol, side, source, ct);
+
+    public Task<TradeExecutionResult> CloseAsync(string botName, string shortId, string reason, CancellationToken ct)
+         => GetRequired(botName).CloseAsync(shortId, reason, ct);
+
+    private IBotTradeExecutor GetRequired(string botName)
+         => _executors.TryGetValue(botName, out var executor)
+            ? executor
+            : throw new InvalidOperationException($"Trade executor is not registered for bot '{botName}'.");
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Application\Execution\Contracts\IBotTradeExecutor.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Domain.Enums;
+
+namespace TradingSystem.Application.Execution.Contracts;
+
+public interface IBotTradeExecutor
+{
+    string BotName { get; }
+    
+    Task<TradeExecutionResult> OpenAsync(string symbol, PositionSide side, string? source, CancellationToken ct);
+    
+    Task<TradeExecutionResult> CloseAsync(string shortId, string reason, CancellationToken ct);
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Application\Execution\Contracts\ITradeExecutor.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Domain.Enums;
+
+namespace TradingSystem.Application.Execution.Contracts;
+
+public interface ITradeExecutor
+{
+    Task<TradeExecutionResult> OpenAsync(string botName, string symbol, PositionSide side, string? source, CancellationToken ct);
+    
+    Task<TradeExecutionResult> CloseAsync(string botName, string shortId, string reason, CancellationToken ct);
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.PaperTrading\Executor\EnvironmentAwareTradeExecutor.cs
+========================================================================================================================
+
+
+using TradingSystem.Application.Execution;
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+using TradingSystem.BotRuntime.Configuration.Models;
+using TradingSystem.Domain.Enums;
+
+namespace TradingSystem.PaperTrading.Executor;
+
+public sealed class EnvironmentAwareTradeExecutor(
+    TradeExecutorRegistry liveExecutorRegistry,
+    PaperTradeExecutor paperExecutor,
+    IBotRuntimeConfigurationProvider configurations) 
+    : ITradeExecutor
+{
+    public async Task<TradeExecutionResult> OpenAsync(string botName, string symbol, PositionSide side, string? source, CancellationToken ct)
+    {
+        var config = await configurations.GetAsync(botName, ct);
+        if (config is null)
+            return TradeExecutionResult.Failure($"Runtime config for '{botName}' was not found. Execution is blocked.");
+
+        return IsPaper(config) ? await paperExecutor.OpenAsync(botName, symbol, side, source, ct)
+            : IsLive(config) ? await liveExecutorRegistry.OpenAsync(botName, symbol, side, source, ct)
+            : TradeExecutionResult.Failure($"Unsupported execution environment '{config.Environment}' for '{botName}'.");
+    }
+
+    public async Task<TradeExecutionResult> CloseAsync(string botName, string shortId, string reason, CancellationToken ct)
+    {
+        var config = await configurations.GetAsync(botName, ct);
+        if (config is null)
+            return TradeExecutionResult.Failure($"Runtime config for '{botName}' was not found. Execution is blocked.");
+
+        return IsPaper(config) ? await paperExecutor.CloseAsync(botName, shortId, reason, ct)
+            : IsLive(config) ? await liveExecutorRegistry.CloseAsync(botName, shortId, reason, ct)
+            : TradeExecutionResult.Failure($"Unsupported execution environment '{config.Environment}' for '{botName}'.");
+    }
+
+    private static bool IsPaper(BotRuntimeConfiguration config) 
+        => config.Environment.Equals("Paper", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsLive(BotRuntimeConfiguration config)
+        => config.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase) 
+        || config.Environment.Equals("Production", StringComparison.OrdinalIgnoreCase);
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.PaperTrading\Executor\PaperTradeExecutor.cs
+========================================================================================================================
+
+
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+using TradingSystem.Application.Engine.Contracts;
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+using TradingSystem.Domain.Enums;
+using TradingSystem.EventStore.Constants;
+using TradingSystem.EventStore.Contracts;
+using TradingSystem.EventStore.Models;
+using TradingSystem.Observability.History.Models;
+using TradingSystem.Observability.Pipeline;
+using TradingSystem.PaperTrading.Configuration;
+using TradingSystem.PaperTrading.Contracts;
+using TradingSystem.PaperTrading.Models;
+using TradingSystem.PaperTrading.Models.Enums;
+
+namespace TradingSystem.PaperTrading.Executor;
+
+public sealed class PaperTradeExecutor(
+    IPaperTradingStore paperPositionStore,
+    IMarketPriceProvider markPriceProvider,
+    IBotRuntimeConfigurationProvider configProvider,
+    ITradingPipelineRecorder history,
+    ITradingEventStore eventStore,
+    ITradingSignalContextAccessor signalContext,
+    IOptions<PaperTradingOptions> options,
+    ILogger<PaperTradeExecutor> logger)
+{
+    private const string PaperEnvironment = "Paper";
+    private const string UnknownStrategyVersion = "unknown";
+
+    private readonly PaperTradingOptions _options = options.Value;
+
+    public async Task<TradeExecutionResult> OpenAsync(string botName, string symbol, PositionSide side, string? source, CancellationToken ct)
+    {
+        if (!_options.Enabled)
+            return TradeExecutionResult.Failure("Paper trading is disabled.");
+
+        var positions = await paperPositionStore.GetOpenAsync(ct);
+        if (positions.Count >= _options.MaximumOpenPositions)
+            return TradeExecutionResult.Failure("Paper trading maximum open positions limit reached.");
+
+        var config = await configProvider.GetAsync(botName, ct);
+        if (config is null)
+            return TradeExecutionResult.Failure($"Runtime config for {botName} was not found.");
+
+        if (config.Quantity <= 0)
+            return TradeExecutionResult.Failure($"Invalid paper trading quantity configured for {botName}.");
+
+        var normalizedSymbol = symbol.ToUpperInvariant();
+        var markPrice = await markPriceProvider.GetMarkPriceAsync(normalizedSymbol, ct);
+        if (markPrice <= 0)
+            return TradeExecutionResult.Failure($"Invalid mark price for {normalizedSymbol}.");
+
+        var entryPrice = ApplySlippage(markPrice, side, opening: true);
+        var quantity = config.Quantity;
+        var takeProfitPrice = ResolveTakeProfitPrice(entryPrice, side, config.ProfitDistance);
+        var stopLossPrice = ApplyPercent(entryPrice, side, _options.DefaultStopLossPercent, favorable: false);
+        var entryFee = CalculateFee(entryPrice, quantity);
+        var openedAtUtc = DateTime.UtcNow;
+
+        var executionContext = signalContext.Current;
+
+        var position = new PaperTradingPosition
+        {
+            PositionId = Guid.NewGuid(),
+            ShortId = CreateShortId(openedAtUtc),
+            SignalId = executionContext?.SignalId,
+            StrategyVersion = executionContext?.StrategyVersion ?? UnknownStrategyVersion,
+            BotName = botName,
+            Symbol = normalizedSymbol,
+            Side = side,
+            Quantity = quantity,
+            EntryPrice = entryPrice,
+            TakeProfitPrice = takeProfitPrice,
+            StopLossPrice = stopLossPrice,
+            EntryFee = entryFee,
+            ExitPrice = null,
+            ExitFee = null,
+            RealizedPnl = null,
+            Status = PaperPositionStatus.Open,
+            Source = NormalizeSource(source),
+            OpenedAtUtc = openedAtUtc,
+            ClosedAtUtc = null,
+            CloseReason = null,
+            Version = 1
+        };
+
+        await paperPositionStore.CreateAsync(position, ct);
+        
+        await TryRecordPositionOpenedAsync(position, ct);
+        
+        await TryRecordPositionEventAsync(
+            position,
+            TradingEventTypes.PositionOpened,
+            new
+            {
+                position.ShortId,
+                position.Symbol,
+                Side = position.Side.ToString(),
+                position.Quantity,
+                position.EntryPrice,
+                position.TakeProfitPrice,
+                position.StopLossPrice,
+                position.EntryFee,
+                position.Source
+            },
+            position.OpenedAtUtc,
+            ct);
+
+        return TradeExecutionResult.Success(position.ShortId, $"Paper p opened at {entryPrice}.");
+    }
+
+    public async Task<TradeExecutionResult> CloseAsync(string botName, string shortId, string reason, CancellationToken ct)
+    {
+        var position = await paperPositionStore.GetAsync(botName, shortId, ct);
+        
+        var validationResult = ValidatePositionForClose(position, shortId);
+        if (validationResult is not null)
+            return validationResult;
+
+        var markPrice = await markPriceProvider.GetMarkPriceAsync(position!.Symbol, ct);
+        if (markPrice <= 0)
+            return TradeExecutionResult.Failure($"Invalid mark price for {position.Symbol}.");
+
+        return await ClosePositionAtPriceAsync(position, markPrice, reason, ct);
+    }
+
+    public async Task<TradeExecutionResult> CloseAtPriceAsync(string botName, string shortId, decimal triggerPrice, string reason, CancellationToken ct)
+    {
+        if (triggerPrice <= 0)
+            return TradeExecutionResult.Failure("Paper p trigger price must be positive.");
+
+        var position = await paperPositionStore.GetAsync(botName, shortId, ct);
+       
+        var validationResult = ValidatePositionForClose(position, shortId);
+        if (validationResult is not null)
+            return validationResult;
+
+        return await ClosePositionAtPriceAsync(position!, triggerPrice, reason, ct);
+    }
+
+    private async Task<TradeExecutionResult> ClosePositionAtPriceAsync(PaperTradingPosition p, decimal marketPrice, string reason, CancellationToken ct)
+    {
+        var exitPrice = ApplySlippage(marketPrice, p.Side, opening: false);
+        var exitFee = CalculateFee(exitPrice, p.Quantity);
+        var grossPnl = CalculateGrossPnl(p, exitPrice);
+        var realizedPnl = grossPnl - p.EntryFee - exitFee;
+        var closedAtUtc = DateTime.UtcNow;
+
+        var closed = await paperPositionStore.TryCloseAsync(
+            p.PositionId,
+            p.Version,
+            exitPrice,
+            exitFee,
+            realizedPnl,
+            reason,
+            closedAtUtc,
+            ct);
+
+        if (!closed)
+            return TradeExecutionResult.Failure("Paper p changed concurrently; close was not applied.");
+
+        await TryRecordPositionClosedAsync(
+            p,
+            exitPrice,
+            exitFee,
+            grossPnl,
+            realizedPnl,
+            reason,
+            closedAtUtc,
+            ct);
+
+        await TryRecordPositionEventAsync(
+            p, 
+            TradingEventTypes.PositionClosed,
+            new
+            {
+                p.ShortId,
+                p.Symbol,
+                Side = p.Side.ToString(),
+                p.Quantity,
+                ExitPrice = exitPrice,
+                ExitFee = exitFee,
+                GrossPnl = grossPnl,
+                RealizedPnl = realizedPnl,
+                Reason = reason,
+                p.Source
+            },
+            closedAtUtc,
+            ct);
+
+        return TradeExecutionResult.Success(p.ShortId, reason);
+    }
+
+
+    private async Task TryRecordPositionEventAsync(PaperTradingPosition p, string eventType, object payload, DateTime occurredAtUtc, CancellationToken ct)
+    {
+        try
+        {
+            await eventStore.AppendAsync(
+                new AppendTradingEvent(
+                    EventType: eventType,
+                    AggregateType: "PaperPosition",
+                    AggregateId: p.ShortId,
+                    Payload: payload,
+                    OccurredAtUtc: occurredAtUtc,
+                    BotName: p.BotName,
+                    Symbol: p.Symbol,
+                    PositionId: p.ShortId,
+                    SignalId: p.SignalId,
+                    CorrelationId: p.SignalId ?? p.ShortId,
+                    CausationId: p.SignalId,
+                    Actor: p.Source),
+                ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Paper p domain event could not be persisted. EventType = {EventType}, Bot = {Bot}, Position = {Position}", eventType, p.BotName, p.ShortId);
+        }
+    }
+
+    private async Task TryRecordPositionOpenedAsync(PaperTradingPosition p, CancellationToken ct)
+    {
+        try
+        {
+            await history.UpsertPositionAsync(CreateOpenHistoryRecord(p), ct);
+
+            await history.RecordPositionEventAsync(
+                new PositionEventHistoryRecord(
+                    PositionId: ToHistoryPositionId(p.PositionId),
+                    BotName: p.BotName,
+                    EventType: "PAPER_POSITION_OPENED",
+                    Status: "Open",
+                    OccurredAtUtc: p.OpenedAtUtc,
+                    Price: p.EntryPrice,
+                    Quantity: p.Quantity,
+                    Details: new Dictionary<string, object?>
+                    {
+                        ["shortId"] = p.ShortId,
+                        ["symbol"] = p.Symbol,
+                        ["side"] = p.Side.ToString(),
+                        ["takeProfitPrice"] = p.TakeProfitPrice,
+                        ["stopLossPrice"] = p.StopLossPrice,
+                        ["entryFee"] = p.EntryFee,
+                        ["source"] = p.Source
+                    }),
+                ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Paper p was opened, but its history record could not be persisted. Bot = {Bot}, Position = {Position}", p.BotName, p.ShortId);
+        }
+    }
+
+    private async Task TryRecordPositionClosedAsync(
+        PaperTradingPosition position,
+        decimal exitPrice,
+        decimal exitFee,
+        decimal grossPnl,
+        decimal realizedPnl,
+        string reason,
+        DateTime closedAtUtc,
+        CancellationToken ct)
+    {
+        try
+        {
+            await history.UpsertPositionAsync(
+                CreateClosedHistoryRecord(
+                    position,
+                    exitPrice,
+                    exitFee,
+                    grossPnl,
+                    realizedPnl,
+                    reason,
+                    closedAtUtc),
+                ct);
+
+            await history.RecordPositionEventAsync(
+                new PositionEventHistoryRecord(
+                    PositionId: ToHistoryPositionId(position.PositionId),
+                    BotName: position.BotName,
+                    EventType: "PAPER_POSITION_CLOSED",
+                    Status: "Closed",
+                    OccurredAtUtc: closedAtUtc,
+                    Price: exitPrice,
+                    Quantity: position.Quantity,
+                    Details: new Dictionary<string, object?>
+                    {
+                        ["shortId"] = position.ShortId,
+                        ["symbol"] = position.Symbol,
+                        ["side"] = position.Side.ToString(),
+                        ["reason"] = reason,
+                        ["grossPnl"] = grossPnl,
+                        ["realizedPnl"] = realizedPnl,
+                        ["entryFee"] = position.EntryFee,
+                        ["exitFee"] = exitFee,
+                        ["totalFees"] = position.EntryFee + exitFee,
+                        ["source"] = position.Source
+                    }),
+                ct);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Paper position was closed, but its history record could not be persisted. Bot = {Bot}, Position = {Position}", position.BotName,  position.ShortId);
+        }
+    }
+
+    private static PositionHistoryRecord CreateOpenHistoryRecord(PaperTradingPosition p)
+    {
+        return new PositionHistoryRecord(
+            PositionId: ToHistoryPositionId(p.PositionId),
+            SignalId: p.SignalId,
+            BotName: p.BotName,
+            StrategyVersion: p.StrategyVersion,
+            Symbol: p.Symbol,
+            Side: p.Side.ToString(),
+            Source: p.Source,
+            Environment: PaperEnvironment,
+            Status: "Open",
+            Quantity: p.Quantity,
+            EntryPrice: p.EntryPrice,
+            TakeProfitPrice: p.TakeProfitPrice,
+            OpenedAtUtc: p.OpenedAtUtc,
+            ClosedAtUtc: null,
+            RealizedPnl: null,
+            Fees: p.EntryFee,
+            CloseReason: null,
+            Metadata: new Dictionary<string, object?>
+            {
+                ["shortId"] = p.ShortId,
+                ["stopLossPrice"] = p.StopLossPrice,
+                ["entryFee"] = p.EntryFee
+            });
+    }
+
+    private static PositionHistoryRecord CreateClosedHistoryRecord(
+        PaperTradingPosition position,
+        decimal exitPrice,
+        decimal exitFee,
+        decimal grossPnl,
+        decimal realizedPnl,
+        string reason,
+        DateTime closedAtUtc)
+    {
+        return new PositionHistoryRecord(
+            PositionId: ToHistoryPositionId(position.PositionId),
+            SignalId: position.SignalId,
+            BotName: position.BotName,
+            StrategyVersion: position.StrategyVersion,
+            Symbol: position.Symbol,
+            Side: position.Side.ToString(),
+            Source: position.Source,
+            Environment: PaperEnvironment,
+            Status: "Closed",
+            Quantity: position.Quantity,
+            EntryPrice: position.EntryPrice,
+            TakeProfitPrice: position.TakeProfitPrice,
+            OpenedAtUtc: position.OpenedAtUtc,
+            ClosedAtUtc: closedAtUtc,
+            RealizedPnl: realizedPnl,
+            Fees: position.EntryFee + exitFee,
+            CloseReason: reason,
+            Metadata: new Dictionary<string, object?>
+            {
+                ["shortId"] = position.ShortId,
+                ["stopLossPrice"] = position.StopLossPrice,
+                ["exitPrice"] = exitPrice,
+                ["entryFee"] = position.EntryFee,
+                ["exitFee"] = exitFee,
+                ["grossPnl"] = grossPnl
+            });
+    }
+
+    private static TradeExecutionResult? ValidatePositionForClose(PaperTradingPosition? position, string shortId)
+    {
+        if (position is null)
+            return TradeExecutionResult.Failure($"Paper p {shortId} was not found.");
+
+        if (position.Status == PaperPositionStatus.Closed)
+            return TradeExecutionResult.Success(shortId, "Paper p is already closed.");
+
+        if (position.Status != PaperPositionStatus.Open)
+            return TradeExecutionResult.Failure($"Paper p {shortId} is not open.");
+
+        if (position.Quantity <= 0)
+            return TradeExecutionResult.Failure($"Paper p {shortId} has invalid quantity.");
+
+        return null;
+    }
+
+    private decimal ResolveTakeProfitPrice(decimal entryPrice, PositionSide side, decimal? takeProfitDistance)
+    {
+        if (takeProfitDistance is > 0)
+            return side == PositionSide.Long ? entryPrice + takeProfitDistance.Value : entryPrice - takeProfitDistance.Value;
+
+        return ApplyPercent(entryPrice, side, _options.DefaultTakeProfitPercent, favorable: true);
+    }
+
+    internal decimal ApplySlippage(decimal price, PositionSide side, bool opening)
+    {
+        var slippageRate = _options.SlippagePercent / 100m;
+        var isBuyOperation = opening ? side == PositionSide.Long : side == PositionSide.Short;
+
+        return isBuyOperation ? price * (1m + slippageRate) : price * (1m - slippageRate);
+    }
+
+    internal decimal CalculateFee(decimal price, decimal quantity)
+        => price * quantity * (_options.CommissionPercent / 100m);
+
+    internal static decimal CalculateGrossPnl(PaperTradingPosition position, decimal exitPrice)
+        => position.Side == PositionSide.Long
+            ? (exitPrice - position.EntryPrice) * position.Quantity
+            : (position.EntryPrice - exitPrice) * position.Quantity;
+
+    private static decimal ApplyPercent(decimal price, PositionSide side, decimal percent, bool favorable)
+    {
+        var change = price * percent / 100m;
+        var shouldIncrease = favorable ? side == PositionSide.Long : side == PositionSide.Short;
+
+        return shouldIncrease ? price + change : price - change;
+    }
+
+    private static string NormalizeSource(string? source)
+        => string.IsNullOrWhiteSpace(source) ? "internal" : source;
+
+    private static string CreateShortId(DateTime openedAtUtc)
+        => $"P{openedAtUtc:yyMMddHHmmss}{Random.Shared.Next(1000, 9999)}";
+
+    private static string ToHistoryPositionId(Guid positionId)
+        => positionId.ToString("N");
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Application\Engine\Contracts\ITradingOperationLockProvider.cs
+========================================================================================================================
+
+
+using TradingSystem.Domain.Enums;
+
+namespace TradingSystem.Application.Engine.Contracts;
+
+public interface ITradingOperationLockProvider
+{
+    Task<IAsyncDisposable?> TryAcquireAsync(
+        string botName, 
+        string symbol, 
+        PositionSide side, 
+        TimeSpan ttl, 
+        CancellationToken ct);
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Redis\Engine\RedisTradingOperationLockProvider.cs
+========================================================================================================================
+
+
+using StackExchange.Redis;
+using TradingSystem.Application.Engine.Contracts;
+using TradingSystem.Domain.Enums;
+using TradingSystem.Redis.Constants;
+
+namespace TradingSystem.Redis.Engine;
+
+public sealed class RedisTradingOperationLockProvider(
+    IConnectionMultiplexer redis,  
+    RedisKeyFactory keys) 
+    : ITradingOperationLockProvider
+{
+    private const string ReleaseScript = """if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end return 0""";
+   
+    private readonly IDatabase _db = redis.GetDatabase();
+    
+    public async Task<IAsyncDisposable?> TryAcquireAsync(string bot, string symbol, PositionSide side, TimeSpan ttl, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested(); 
+        
+        if(ttl <= TimeSpan.Zero) 
+            throw new ArgumentOutOfRangeException(nameof(ttl));
+        
+        var key = keys.OperationLock(bot, symbol, side); 
+       
+        var token = Guid.NewGuid().ToString("N");
+        
+        return await _db.StringSetAsync(key, token, ttl, When.NotExists) 
+            ? new Handle(_db, key, token) 
+            : null;
+    }
+    
+    private sealed class Handle(IDatabase db, RedisKey key, RedisValue token) : IAsyncDisposable
+    {
+        private int _disposed;
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) == 0)
+                await db.ScriptEvaluateAsync(ReleaseScript, [key], [token]);
+        }
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Application\Engine\Contracts\ISignalIdempotencyStore.cs
+========================================================================================================================
+
+
+namespace TradingSystem.Application.Engine.Contracts;
+
+public interface ISignalIdempotencyStore
+{
+    Task<bool> TryStartAsync(string signalId, TimeSpan ttl, CancellationToken ct);
+    
+    Task MarkCompletedAsync(string signalId, TimeSpan ttl, CancellationToken ct);
+    
+    Task ReleaseAsync(string signalId, CancellationToken ct);
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Redis\Engine\RedisSignalIdempotencyStore.cs
+========================================================================================================================
+
+
+using StackExchange.Redis;
+using TradingSystem.Application.Engine.Contracts;
+using TradingSystem.Redis.Constants;
+
+namespace TradingSystem.Redis.Engine;
+
+public sealed class RedisSignalIdempotencyStore(
+    IConnectionMultiplexer redis, 
+    RedisKeyFactory keys) 
+    : ISignalIdempotencyStore
+{
+    private readonly IDatabase _db = redis.GetDatabase();
+    
+    public Task<bool> TryStartAsync(string id, TimeSpan ttl, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        
+        return _db.StringSetAsync(keys.SignalIdempotency(id), "processing", ttl, When.NotExists);
+    }
+    
+    public Task MarkCompletedAsync(string id, TimeSpan ttl, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        
+        return _db.StringSetAsync(keys.SignalIdempotency(id), "completed", ttl);
+    }
+    
+    public Task ReleaseAsync(string id, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        
+        return _db.KeyDeleteAsync(keys.SignalIdempotency(id));
+    }
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Application\Positions\Contracts\IPositionStore.cs
+========================================================================================================================
+
+
+using TradingSystem.Domain.Positions;
+
+namespace TradingSystem.Application.Positions.Contracts;
+
+public interface IPositionStore
+{
+    Task SaveAsync(BotPosition position, CancellationToken ct);
+    
+    Task<BotPosition?> GetAsync(string botName, string shortId, CancellationToken ct);
+   
+    Task<IReadOnlyCollection<BotPosition>> GetAllAsync(string botName, CancellationToken ct);
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Redis\Positions\RedisPositionStore.cs
+========================================================================================================================
+
+
+using System.Globalization;
+using StackExchange.Redis;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Domain.Enums;
+using TradingSystem.Domain.Positions;
+using TradingSystem.Redis.Constants;
+
+namespace TradingSystem.Redis.Positions;
+
+public sealed class RedisPositionStore(
+	IConnectionMultiplexer redis,
+	RedisKeyFactory keys)
+	: IPositionStore
+{
+	private readonly IDatabase _database = redis.GetDatabase();
+
+	public async Task SaveAsync(BotPosition position, CancellationToken ct)
+	{
+		ct.ThrowIfCancellationRequested();
+
+		var transaction = _database.CreateTransaction();
+		_ = transaction.HashSetAsync(keys.Position(position.BotName, position.ShortId), ToEntries(position));
+		_ = transaction.SetAddAsync(keys.PositionIndex(position.BotName), position.ShortId);
+
+		if (!await transaction.ExecuteAsync().WaitAsync(ct))
+			throw new InvalidOperationException($"Could not save p '{position.ShortId}' for bot '{position.BotName}'.");
+	}
+
+	public async Task<BotPosition?> GetAsync(string bot, string id, CancellationToken ct)
+	{
+		var entries = await _database.HashGetAllAsync(keys.Position(bot, id)).WaitAsync(ct);
+
+		return entries.Length == 0 ? null : FromEntries(entries);
+	}
+
+	public async Task<IReadOnlyCollection<BotPosition>> GetAllAsync(string bot, CancellationToken ct)
+	{
+		var ids = await _database.SetMembersAsync(keys.PositionIndex(bot)).WaitAsync(ct);
+
+		var loadTasks = ids.Select(async id => new
+		{
+			Id = id,
+			Entries = await _database.HashGetAllAsync(keys.Position(bot, id.ToString())).WaitAsync(ct)
+		}).ToArray();
+
+		var loaded = await Task.WhenAll(loadTasks).WaitAsync(ct);
+		
+		var missingIds = loaded.Where(x => x.Entries.Length == 0).Select(x => x.Id).ToArray();
+		if (missingIds.Length > 0)
+			await _database.SetRemoveAsync(keys.PositionIndex(bot), missingIds).WaitAsync(ct);
+
+		return loaded.Where(x => x.Entries.Length > 0).Select(x => FromEntries(x.Entries)).ToArray();
+	}
+
+	private static HashEntry[] ToEntries(BotPosition p) =>
+	[
+		new("short_id", p.ShortId),
+		new("bot_name", p.BotName),
+		new("symbol", p.Symbol),
+		new("side", p.Side.ToString()),
+		new("mode", p.Mode.ToString()),
+		new("quantity", Decimal(p.Quantity)),
+		new("remaining_quantity", Decimal(p.RemainingQuantity)),
+		new("entry_price", Decimal(p.EntryPrice)),
+		new("parent_client_id", String(p.ParentClientId)),
+		new("parent_order_id", String(p.ParentOrderId)),
+		new("tp_client_id", String(p.TpClientId)),
+		new("tp_order_id", String(p.TpOrderId)),
+		new("tp_price", Decimal(p.TpPrice)),
+		new("tp_status", String(p.TpStatus)),
+		new("tp_executed", Boolean(p.TpExecuted)),
+		new("sl_client_id", String(p.SlClientId)),
+		new("sl_order_id", String(p.SlOrderId)),
+		new("sl_price", Decimal(p.SlPrice)),
+		new("sl_status", String(p.SlStatus)),
+		new("sl_executed", Boolean(p.SlExecuted)),
+		new("stop3_client_id", String(p.Stop3ClientId)),
+		new("stop3_order_id", String(p.Stop3OrderId)),
+		new("stop3_current", Decimal(p.Stop3Current)),
+		new("stop3_initial", Decimal(p.Stop3Initial)),
+		new("stop3_previous", Decimal(p.Stop3Previous)),
+		new("stop3_new_pending", Decimal(p.Stop3NewPending)),
+		new("stop3_status", String(p.Stop3Status)),
+		new("stop3_created", Boolean(p.Stop3Created)),
+		new("stop3_pending", Boolean(p.Stop3Pending)),
+		new("trail_count", p.TrailCount),
+		new("trailing_in_progress", Boolean(p.TrailingInProgress)),
+		new("close_client_id", String(p.CloseClientId)),
+		new("close_order_id", String(p.CloseOrderId)),
+		new("close_status", String(p.CloseStatus)),
+		new("protective_active", Boolean(p.ProtectiveActive)),
+		new("manual_position", Boolean(p.ManualPosition)),
+		new("status", p.Status.ToString()),
+		new("source", String(p.Source)),
+		new("created_at", Time(p.CreatedAtUtc)),
+		new("updated_at", Time(p.UpdatedAtUtc)),
+		new("parent_filled_at", Time(p.ParentFilledAtUtc)),
+		new("tp_filled_at", Time(p.TpFilledAtUtc)),
+		new("sl_triggered_at", Time(p.SlTriggeredAtUtc)),
+		new("stop3_triggered_at", Time(p.Stop3TriggeredAtUtc)),
+		new("closed_at", Time(p.ClosedAtUtc)),
+		new("signal_candle_high", Decimal(p.SignalCandleHigh)),
+		new("signal_candle_low", Decimal(p.SignalCandleLow)),
+		new("signal_candle_close_time", p.SignalCandleCloseTime?.ToString(CultureInfo.InvariantCulture) ?? string.Empty),
+		new("high_reached", Boolean(p.HighReached))
+	];
+
+	private static BotPosition FromEntries(HashEntry[] entries)
+	{
+		var p = entries.ToDictionary(x => x.Name.ToString(), x => x.Value.ToString());
+		var status = EnumValue(p, "status", PositionStatus.New);
+
+		return new BotPosition
+		{
+			ShortId = Get(p, "short_id"),
+			BotName = Get(p, "bot_name"),
+			Symbol = Get(p, "symbol"),
+			Side = EnumValue(p, "side", PositionSide.Long),
+			Mode = EnumValue(p, "mode", PositionMode.TpOnly),
+			Quantity = DecimalValue(p, "quantity") ?? 0,
+			RemainingQuantity = DecimalValue(p, "remaining_quantity") ?? 0,
+			EntryPrice = DecimalValue(p, "entry_price"),
+			ParentClientId = Nullable(p, "parent_client_id"),
+			ParentOrderId = Nullable(p, "parent_order_id"),
+			TpClientId = Nullable(p, "tp_client_id"),
+			TpOrderId = Nullable(p, "tp_order_id"),
+			TpPrice = DecimalValue(p, "tp_price"),
+			TpStatus = Nullable(p, "tp_status"),
+			TpExecuted = Bool(p, "tp_executed"),
+			SlClientId = Nullable(p, "sl_client_id"),
+			SlOrderId = Nullable(p, "sl_order_id"),
+			SlPrice = DecimalValue(p, "sl_price"),
+			SlStatus = Nullable(p, "sl_status"),
+			SlExecuted = Bool(p, "sl_executed"),
+			Stop3ClientId = Nullable(p, "stop3_client_id"),
+			Stop3OrderId = Nullable(p, "stop3_order_id"),
+			Stop3Current = DecimalValue(p, "stop3_current"),
+			Stop3Initial = DecimalValue(p, "stop3_initial"),
+			Stop3Previous = DecimalValue(p, "stop3_previous"),
+			Stop3NewPending = DecimalValue(p, "stop3_new_pending"),
+			Stop3Status = Nullable(p, "stop3_status"),
+			Stop3Created = Bool(p, "stop3_created"),
+			Stop3Pending = Bool(p, "stop3_pending"),
+			TrailCount = Int(p, "trail_count"),
+			TrailingInProgress = Bool(p, "trailing_in_progress"),
+			CloseClientId = Nullable(p, "close_client_id"),
+			CloseOrderId = Nullable(p, "close_order_id"),
+			CloseStatus = Nullable(p, "close_status"),
+			ProtectiveActive = Bool(p, "protective_active"),
+			ManualPosition = Bool(p, "manual_position"),
+			Status = status,
+			Closed = status == PositionStatus.Closed || Date(p, "closed_at").HasValue,
+			Source = Nullable(p, "source"),
+			CreatedAtUtc = Date(p, "created_at") ?? DateTime.UtcNow,
+			UpdatedAtUtc = Date(p, "updated_at"),
+			ParentFilledAtUtc = Date(p, "parent_filled_at"),
+			TpFilledAtUtc = Date(p, "tp_filled_at"),
+			SlTriggeredAtUtc = Date(p, "sl_triggered_at"),
+			Stop3TriggeredAtUtc = Date(p, "stop3_triggered_at"),
+			ClosedAtUtc = Date(p, "closed_at"),
+			SignalCandleHigh = DecimalValue(p, "signal_candle_high"),
+			SignalCandleLow = DecimalValue(p, "signal_candle_low"),
+			SignalCandleCloseTime = Long(p, "signal_candle_close_time"),
+			HighReached = Bool(p, "high_reached")
+		};
+	}
+
+	private static string String(string? value) 
+		=> value ?? string.Empty;
+	
+	private static string Decimal(decimal? value) 
+		=> value?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+	
+	private static string Decimal(decimal value) 
+		=> value.ToString(CultureInfo.InvariantCulture);
+	
+	private static string Boolean(bool value)
+		=> value ? "true" : "false";
+	
+	private static string Time(DateTime? value) 
+		=> value?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty;
+	
+	private static string Time(DateTime value) 
+		=> value.ToString("O", CultureInfo.InvariantCulture);
+
+	private static string Get(Dictionary<string, string> values, string key, string fallback = "")
+		=> values.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : fallback;
+
+	private static string? Nullable(Dictionary<string, string> values, string key)
+		=> values.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value) ? value : null;
+
+	private static decimal? DecimalValue(Dictionary<string, string> values, string key)
+		=> decimal.TryParse(Get(values, key), NumberStyles.Any, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+	private static int Int(Dictionary<string, string> values, string key)
+		=> int.TryParse(Get(values, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
+
+	private static long? Long(Dictionary<string, string> values, string key)
+		=> long.TryParse(Get(values, key), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+	private static bool Bool(Dictionary<string, string> values, string key)
+		=> bool.TryParse(Get(values, key), out var value) && value;
+
+	private static DateTime? Date(Dictionary<string, string> values, string key)
+		=> DateTime.TryParse(Get(values, key),CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var value) ? value: null;
+
+	private static T EnumValue<T>(Dictionary<string, string> values, string key, T fallback) where T : struct, Enum
+		=> Enum.TryParse<T>(Get(values, key), true, out var value) ? value : fallback;
+}
+
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Backtesting.Bots\Models\BotPositionResult.cs
+========================================================================================================================
+
+
+using TradingSystem.Backtesting.Bots.Models.Enums;
+
+namespace TradingSystem.Backtesting.Bots.Models;
+
+public sealed record BotPositionResult
+{
+    public required string PositionId { get; init; }
+    
+    public required TradeSide Side { get; init; }
+   
+    public required DateTime EntryTimeUtc { get; init; }
+   
+    public required decimal EntryPrice { get; init; }
+   
+    public required DateTime ExitTimeUtc { get; init; }
+   
+    public required decimal ExitPrice { get; init; }
+    
+    public required decimal Quantity { get; init; }
+    
+    public required decimal GrossPnl { get; init; }
+   
+    public required decimal Fees { get; init; }
+   
+    public required decimal NetPnl { get; init; }
+    
+    public required string ExitReason { get; init; }
+   
+    public bool PartialTakeProfitReached { get; init; }
+}
+
+
+========================================================================================================================
+FILE: src\TradingSystem.Domain\Positions\BotPosition.cs
+========================================================================================================================
+
+
+using TradingSystem.Domain.Enums;
+
+namespace TradingSystem.Domain.Positions;
+
+public sealed class BotPosition
+{
+    public required string ShortId { get; init; }
+    public required string BotName { get; init; }
+    public required string Symbol { get; init; }
+    public required PositionSide Side { get; init; }
+    public required PositionMode Mode { get; init; }
+    public decimal Quantity { get; set; }
+    public decimal RemainingQuantity { get; set; }
+    public decimal? EntryPrice { get; set; }
+    public string? ParentClientId { get; set; }
+    public string? ParentOrderId { get; set; }
+    public string? TpClientId { get; set; }
+    public string? TpOrderId { get; set; }
+    public decimal? TpPrice { get; set; }
+    public string? TpStatus { get; set; }
+    public bool TpExecuted { get; set; }
+    public string? SlClientId { get; set; }
+    public string? SlOrderId { get; set; }
+    public decimal? SlPrice { get; set; }
+    public string? SlStatus { get; set; }
+    public bool SlExecuted { get; set; }
+    public string? Stop3ClientId { get; set; }
+    public string? Stop3OrderId { get; set; }
+    public decimal? Stop3Current { get; set; }
+    public decimal? Stop3Initial { get; set; }
+    public decimal? Stop3Previous { get; set; }
+    public decimal? Stop3NewPending { get; set; }
+    public string? Stop3Status { get; set; }
+    public bool Stop3Created { get; set; }
+    public bool Stop3Pending { get; set; }
+    public int TrailCount { get; set; }
+    public bool TrailingInProgress { get; set; }
+    public string? CloseClientId { get; set; }
+    public string? CloseOrderId { get; set; }
+    public string? CloseStatus { get; set; }
+    public bool ProtectiveActive { get; set; }
+    public bool ManualPosition { get; set; }
+    public bool Closed { get; set; }
+    public PositionStatus Status { get; set; } = PositionStatus.New;
+    public string? Source { get; set; }
+    public DateTime CreatedAtUtc { get; init; }
+    public DateTime? UpdatedAtUtc { get; set; }
+    public DateTime? ParentFilledAtUtc { get; set; }
+    public DateTime? TpFilledAtUtc { get; set; }
+    public DateTime? SlTriggeredAtUtc { get; set; }
+    public DateTime? Stop3TriggeredAtUtc { get; set; }
+    public DateTime? ClosedAtUtc { get; set; }
+    public decimal? SignalCandleHigh { get; set; }
+    public decimal? SignalCandleLow { get; set; }
+    public long? SignalCandleCloseTime { get; set; }
+    public bool HighReached { get; set; }
+
+    public void MarkTpFilled(decimal executedQuantity, DateTime occurredAtUtc)
+    {
+        if (executedQuantity <= 0)
+            throw new ArgumentOutOfRangeException(nameof(executedQuantity));
+
+        if (Closed)
+            return;
+
+        var currentRemaining = RemainingQuantity > 0 ? RemainingQuantity : Quantity;
+        if (executedQuantity > currentRemaining)
+            throw new InvalidOperationException($"TP executed quantity {executedQuantity} exceeds remaining quantity {currentRemaining}.");
+
+        RemainingQuantity = currentRemaining - executedQuantity;
+        TpExecuted = true;
+        TpStatus = "FILLED";
+        TpFilledAtUtc = occurredAtUtc;
+        UpdatedAtUtc = occurredAtUtc;
+
+        if (RemainingQuantity == 0)
+        {
+            MarkClosed("TAKE_PROFIT_FILLED", occurredAtUtc);
+            return;
+        }
+
+        Status = PositionStatus.Open;
+    }
+
+    public void MarkTpOrderTerminal(string status, DateTime occurredAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(status);
+       
+        TpStatus = status;
+        ProtectiveActive = false;
+        UpdatedAtUtc = occurredAtUtc;
+    }
+
+    public void MarkClosing(DateTime occurredAtUtc)
+    {
+        if (Closed)
+            return;
+
+        Status = PositionStatus.Closing;
+        UpdatedAtUtc = occurredAtUtc;
+    }
+
+    public void MarkClosed(string reason, DateTime occurredAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(reason);
+        
+        Closed = true;
+        RemainingQuantity = 0;
+        ProtectiveActive = false;
+        CloseStatus = reason;
+        Status = PositionStatus.Closed;
+        ClosedAtUtc = occurredAtUtc;
+        UpdatedAtUtc = occurredAtUtc;
+    }
+}
+

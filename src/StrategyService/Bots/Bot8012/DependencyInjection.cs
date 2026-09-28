@@ -25,7 +25,8 @@ public static class DependencyInjection
         services.AddSingleton(sp => new TpOnlyGridGapPolicy<Bot8012Options>(
             sp.GetRequiredService<IOptions<Bot8012Options>>().Value,
             sp.GetRequiredService<GridSpacingPolicy>())); services.AddSingleton<ITradingStrategy, Bot8012Strategy>();
-       
+        services.AddSingleton<TpOnlyTakeProfitRepairService>();
+
         services.AddSingleton<IBotTradeExecutor, Bot8012TradeExecutor>();
         services.AddSingleton<IBotActivePositionProvider, Bot8012ActivePositionProvider>();
         services.AddSingleton<IBotOrderEventHandler, Bot8012OrderEventHandler>();

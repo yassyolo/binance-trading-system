@@ -34,7 +34,6 @@ public sealed class PositionReconciliationService(
             };
 
             await reconciliationFindingStore.SaveRunAsync(emptyResult, ct);
-            
             return emptyResult;
         }
 
@@ -60,7 +59,6 @@ public sealed class PositionReconciliationService(
         };
 
         await reconciliationFindingStore.SaveRunAsync(result, ct);
-
         return result;
     }
 
@@ -76,15 +74,20 @@ public sealed class PositionReconciliationService(
             if (config is null)
                 continue;
 
-            if (config.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase) 
-                || config.Environment.Equals("Production", StringComparison.OrdinalIgnoreCase))
+            if (config.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase) ||
+                config.Environment.Equals("Production", StringComparison.OrdinalIgnoreCase))
+            {
                 result.Add(bot);
+            }
         }
 
         return result;
     }
 
-    private async Task<IReadOnlyList<BotPosition>> LoadLocalPositionsAsync(string symbol, IReadOnlyCollection<string> liveBots, CancellationToken ct)
+    private async Task<IReadOnlyList<BotPosition>> LoadLocalPositionsAsync(
+        string symbol,
+        IReadOnlyCollection<string> liveBots,
+        CancellationToken ct)
     {
         var result = new List<BotPosition>();
 
@@ -93,8 +96,10 @@ public sealed class PositionReconciliationService(
             ct.ThrowIfCancellationRequested();
 
             var positions = await positionStore.GetAllAsync(bot, ct);
-
-            result.AddRange(positions.Where(p =>!p.Closed  && p.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase)));
+            result.AddRange(positions.Where(p =>
+                !p.Closed &&
+                p.RemainingQuantity > 0 &&
+                p.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase)));
         }
 
         return result;
@@ -108,10 +113,15 @@ public sealed class PositionReconciliationService(
     {
         foreach (var side in new[] { "Long", "Short" })
         {
-            var localForSide = localPositions.Where(p => p.Side.ToString().Equals(side, StringComparison.OrdinalIgnoreCase)).ToArray();
-            
+            var localForSide = localPositions
+                .Where(p => p.Side.ToString().Equals(side, StringComparison.OrdinalIgnoreCase))
+                .ToArray();
+
             var localQuantity = localForSide.Sum(p => Math.Abs(p.RemainingQuantity));
-            var remoteQuantity = remotePositions.Where(p => p.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase) && p.Side.Equals(side, StringComparison.OrdinalIgnoreCase))
+            var remoteQuantity = remotePositions
+                .Where(p =>
+                    p.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase) &&
+                    p.Side.Equals(side, StringComparison.OrdinalIgnoreCase))
                 .Sum(p => Math.Abs(p.Quantity));
 
             if (localQuantity == 0 && remoteQuantity > _options.QuantityTolerance)
@@ -134,7 +144,10 @@ public sealed class PositionReconciliationService(
             if (Math.Abs(remoteQuantity - localQuantity) <= _options.QuantityTolerance)
                 continue;
 
-            var botNames = string.Join(", ", localForSide.Select(x => x.BotName).Distinct(StringComparer.OrdinalIgnoreCase));
+            var botNames = string.Join(", ", localForSide
+                .Select(x => x.BotName)
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+
             findings.Add(new ReconciliationFinding(
                 Guid.NewGuid(),
                 DateTime.UtcNow,
@@ -149,9 +162,13 @@ public sealed class PositionReconciliationService(
         }
     }
 
-    private void DetectLocalPositionAndProtectiveOrderFindings(IReadOnlyCollection<BotPosition> localPositions, ExchangeStateSnapshot remote, ICollection<ReconciliationFinding> findings)
+    private void DetectLocalPositionAndProtectiveOrderFindings(
+        IReadOnlyCollection<BotPosition> localPositions,
+        ExchangeStateSnapshot remote,
+        ICollection<ReconciliationFinding> findings)
     {
-        var ordersByClientId = remote.Orders.Where(o => !string.IsNullOrWhiteSpace(o.ClientOrderId))
+        var ordersByClientId = remote.Orders
+            .Where(o => !string.IsNullOrWhiteSpace(o.ClientOrderId))
             .GroupBy(o => o.ClientOrderId, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
@@ -159,9 +176,13 @@ public sealed class PositionReconciliationService(
         {
             var hasRelatedOrder = EnumerateClientOrderIds(position).Any(ordersByClientId.ContainsKey);
 
-            var hasRemoteSidePosition = remote.Positions.Any(p => p.Symbol.Equals(p.Symbol, StringComparison.OrdinalIgnoreCase) 
-                && p.Side.Equals(p.Side.ToString(), StringComparison.OrdinalIgnoreCase) 
-                && Math.Abs(p.Quantity) > _options.QuantityTolerance);
+            // FIX: compare the REMOTE position to the CURRENT LOCAL position.
+            // The previous code compared p.Symbol to p.Symbol and p.Side to itself,
+            // which made this true whenever ANY remote position existed.
+            var hasRemoteSidePosition = remote.Positions.Any(p =>
+                p.Symbol.Equals(position.Symbol, StringComparison.OrdinalIgnoreCase) &&
+                p.Side.Equals(position.Side.ToString(), StringComparison.OrdinalIgnoreCase) &&
+                Math.Abs(p.Quantity) > _options.QuantityTolerance);
 
             if (!hasRemoteSidePosition && !hasRelatedOrder)
             {
@@ -169,16 +190,16 @@ public sealed class PositionReconciliationService(
                     position,
                     ReconciliationFindingType.StaleLocalPosition,
                     ReconciliationSeverity.Warning,
-                    "Local position has no exchangeStateProvider position or related open orders.",
+                    "Local position has no exchange position or related open orders.",
                     HealingActionType.DeleteStaleLocalPosition,
                     _options.AutoHealStaleLocalPositions));
-              
+
                 continue;
             }
 
-            if (!position.TpExecuted
-                && !string.IsNullOrWhiteSpace(position.TpClientId) 
-                && !ordersByClientId.ContainsKey(position.TpClientId))
+            if (!position.TpExecuted &&
+                !string.IsNullOrWhiteSpace(position.TpClientId) &&
+                !ordersByClientId.ContainsKey(position.TpClientId))
             {
                 findings.Add(ReconciliationFinding.New(
                     position,
@@ -189,16 +210,27 @@ public sealed class PositionReconciliationService(
                     _options.AutoHealProtectiveOrders));
             }
 
-            if (position.ProtectiveActive 
-                && !position.SlExecuted 
-                && !string.IsNullOrWhiteSpace(position.SlClientId)
-                && !ordersByClientId.ContainsKey(position.SlClientId))
+            if (!position.ProtectiveActive)
+                continue;
+
+            // For STOP3 positions, the initial SL is intentionally cancelled after
+            // STOP3 becomes active. Reconciliation must validate the CURRENT
+            // protective order, not always the original SlClientId.
+            var expectedProtectionClientId =
+                position.Stop3Created && !string.IsNullOrWhiteSpace(position.Stop3ClientId)
+                    ? position.Stop3ClientId
+                    : position.SlClientId;
+
+            if (!string.IsNullOrWhiteSpace(expectedProtectionClientId) &&
+                !ordersByClientId.ContainsKey(expectedProtectionClientId))
             {
                 findings.Add(ReconciliationFinding.New(
                     position,
                     ReconciliationFindingType.MissingStopLoss,
                     ReconciliationSeverity.Critical,
-                    "Expected stop-loss order is missing.",
+                    position.Stop3Created
+                        ? "Expected STOP3 protective order is missing."
+                        : "Expected stop-loss order is missing.",
                     HealingActionType.RecreateStopLoss,
                     _options.AutoHealProtectiveOrders));
             }
@@ -211,9 +243,13 @@ public sealed class PositionReconciliationService(
         IReadOnlyCollection<ExchangeOrderSnapshot> remoteOrders,
         ICollection<ReconciliationFinding> findings)
     {
-        var knownClientOrderIds = localPositions.SelectMany(EnumerateClientOrderIds).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var knownClientOrderIds = localPositions
+            .SelectMany(EnumerateClientOrderIds)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        foreach (var order in remoteOrders.Where(o => o.ClientOrderId.StartsWith("BOT", StringComparison.OrdinalIgnoreCase) && !knownClientOrderIds.Contains(o.ClientOrderId)))
+        foreach (var order in remoteOrders.Where(o =>
+                     o.ClientOrderId.StartsWith("BOT", StringComparison.OrdinalIgnoreCase) &&
+                     !knownClientOrderIds.Contains(o.ClientOrderId)))
         {
             findings.Add(new ReconciliationFinding(
                 Guid.NewGuid(),
@@ -223,13 +259,15 @@ public sealed class PositionReconciliationService(
                 null,
                 ReconciliationFindingType.OrphanExchangeOrder,
                 ReconciliationSeverity.Critical,
-                $"Exchange order '{order.ClientOrderId}' is not represented in local state.",
+                $"Exchange order '{order.ClientOrderId}' is not represented in active local state.",
                 HealingActionType.RequestManualReview,
                 false));
         }
     }
 
-    private async Task<int> ExecuteAllowedHealingActionsAsync(IEnumerable<ReconciliationFinding> findings, CancellationToken ct)
+    private async Task<int> ExecuteAllowedHealingActionsAsync(
+        IEnumerable<ReconciliationFinding> findings,
+        CancellationToken ct)
     {
         var healedCount = 0;
 

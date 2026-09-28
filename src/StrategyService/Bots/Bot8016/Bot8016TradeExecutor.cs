@@ -11,80 +11,112 @@ namespace StrategyService.Bots.Bot8016;
 
 public sealed class Bot8016TradeExecutor(
     IOptions<Bot8016Options> options,
-    Bot8016OrderExecutionService bot16OrderExecution,
+    Bot8016OrderExecutionService execution,
     Bot8016SignalContextStore signalContexts,
     ITradingSignalContextAccessor signalContext,
-    IPositionStore positionStore,
+    IPositionStore positions,
     BinanceProtectedPositionService commonOrders,
     IClock clock,
-    ILogger<Bot8016TradeExecutor> logger) 
+    ILogger<Bot8016TradeExecutor> logger)
     : IBotTradeExecutor
 {
     private readonly Bot8016Options _options = options.Value;
-    
+
     public string BotName => _options.BotName;
 
-    public async Task<TradeExecutionResult> OpenAsync(string symbol, PositionSide side, string? source, CancellationToken ct)
+    public async Task<TradeExecutionResult> OpenAsync(
+        string symbol,
+        PositionSide side,
+        string? source,
+        CancellationToken ct)
     {
         if (!symbol.Equals(_options.Symbol, StringComparison.OrdinalIgnoreCase))
             return TradeExecutionResult.Failure($"{BotName} does not support {symbol}.");
-       
+
         var current = signalContext.Current;
         if (current is null || !signalContexts.TryGet(current.SignalId, out var entrySignal))
-            return TradeExecutionResult.Failure("BOT8016 entry context was not available for live bot16OrderExecution.");
-        
+            return TradeExecutionResult.Failure("BOT8016 entry context was not available for live execution.");
+
         if (entrySignal.Side != side)
             return TradeExecutionResult.Failure("BOT8016 entry context side does not match the approved trading signal.");
-        
+
+        TradingSystem.Domain.Positions.BotPosition? position = null;
+
         try
         {
-            var position = await bot16OrderExecution.OpenAsync(entrySignal, ct);
+            position = await execution.OpenAsync(entrySignal, ct);
             position.Source = string.IsNullOrWhiteSpace(source) ? "alligator" : source.Trim();
-           
-            await positionStore.SaveAsync(position, ct);
-           
+
+            try
+            {
+                await positions.SaveAsync(position, ct);
+            }
+            catch (Exception persistenceException)
+            {
+                try
+                {
+                    await commonOrders.CompensateFailedPersistenceAsync(
+                        position,
+                        CancellationToken.None);
+                }
+                catch (Exception compensationException)
+                {
+                    return TradeExecutionResult.Failure(
+                        $"BOT8016 opened '{position.ShortId}' on Binance, local persistence failed, and compensation also failed. Manual reconciliation is required.",
+                        new AggregateException(persistenceException, compensationException));
+                }
+
+                return TradeExecutionResult.Failure(
+                    $"BOT8016 opened '{position.ShortId}' on Binance but local persistence failed. Exchange exposure was compensated.",
+                    persistenceException);
+            }
+
             return TradeExecutionResult.Success(position.ShortId, $"BOT8016 opened {side} position.");
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) 
-        { 
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
             throw;
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            logger.LogError(ex, "BOT8016 live open failed. Side = {Side}, Symbol = {Symbol}", side, symbol);
-            
-            return TradeExecutionResult.Failure(ex.Message, ex);
+            logger.LogError(
+                exception,
+                "BOT8016 live open failed. Side = {Side}, Symbol = {Symbol}",
+                side,
+                symbol);
+
+            return TradeExecutionResult.Failure(exception.Message, exception);
         }
     }
 
-    public async Task<TradeExecutionResult> CloseAsync(string shortId, string reason, CancellationToken ct)
+    public async Task<TradeExecutionResult> CloseAsync(
+        string shortId,
+        string reason,
+        CancellationToken ct)
     {
-        var position = await positionStore.GetAsync(_options.BotName, shortId, ct);
-        if (position is null) 
+        var position = await positions.GetAsync(_options.BotName, shortId, ct);
+        if (position is null)
             return TradeExecutionResult.Failure($"Position {shortId} not found.");
-       
-        if (position.Closed) 
+
+        if (position.Closed)
             return TradeExecutionResult.Success(shortId, "Already closed.");
-        
+
         try
         {
             await commonOrders.CloseAsync(position, ct);
-           
             position.MarkClosed(reason, clock.UtcNow);
-            
-            await positionStore.SaveAsync(position, ct);
-            
+            await positions.SaveAsync(position, ct);
+
             return TradeExecutionResult.Success(shortId, reason);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            throw; 
+            throw;
         }
-        catch (Exception ex)
+        catch (Exception exception)
         {
-            logger.LogError(ex, "BOT8016 live close failed. ShortId = {ShortId}", shortId);
-            
-            return TradeExecutionResult.Failure(ex.Message, ex);
+            logger.LogError(exception, "BOT8016 live close failed. ShortId = {ShortId}", shortId);
+            return TradeExecutionResult.Failure(exception.Message, exception);
         }
     }
 }

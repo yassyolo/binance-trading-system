@@ -25,6 +25,8 @@ public static class DependencyInjection
             sp.GetRequiredService<IOptions<Bot8014Options>>().Value,
             sp.GetRequiredService<GridSpacingPolicy>()));
 
+        services.AddSingleton<TpOnlyTakeProfitRepairService>();
+
         services.AddSingleton<ITradingStrategy, Bot8014Strategy>();
         services.AddSingleton<IBotTradeExecutor, Bot8014TradeExecutor>();
         services.AddSingleton<IBotActivePositionProvider, Bot8014ActivePositionProvider>();

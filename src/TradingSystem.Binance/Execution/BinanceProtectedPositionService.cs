@@ -32,28 +32,57 @@ public sealed class BinanceProtectedPositionService(
         var tpId = BinanceClientOrderId.Create(bot, "TP", id);
         var slId = BinanceClientOrderId.Create(bot, "SL", id);
 
-        var parent = await safeOrders.SafePlaceMarketOrderAsync(symbol, BinanceOrderSide.Entry(side), BinanceOrderSide.Position(side), quantity, parentId, ct);
+        var parent = await safeOrders.SafePlaceMarketOrderAsync(
+            symbol,
+            BinanceOrderSide.Entry(side),
+            BinanceOrderSide.Position(side),
+            quantity,
+            parentId,
+            ct);
 
         var filled = await safeOrders.WaitForFillAsync(symbol, parent, parentId, ct);
 
-        var entry = Price(filled);
-        if (entry <= 0)
-            throw new InvalidOperationException("Entry order has no fill price.");
-
-        var tpRaw = side == PositionSide.Long ? entry * (1 + tpPercent / 100m) : entry * (1 - tpPercent / 100m);
-        var slRaw = side == PositionSide.Long ? entry - stopDistance : entry + stopDistance;
-
-        var tp = await exchangeInfo.RoundPriceAsync(symbol, tpRaw, ct);
-        var sl = await exchangeInfo.RoundPriceAsync(symbol, slRaw, ct);
-        var tpQty = await exchangeInfo.RoundQuantityAsync(symbol, quantity / 2m, ct);
-        if (tpQty <= 0)
-            throw new InvalidOperationException("Partial TP quantity is below Binance minimum.");
-
-        var tpOrder = await ordersClient.PlaceLimitOrderAsync(symbol, BinanceOrderSide.Close(side), BinanceOrderSide.Position(side), tpQty, tp, tpId, ct);
+        BinanceOrderResult? tpOrder = null;
+        BinanceAlgoOrderResult? slOrder = null;
 
         try
         {
-            var slOrder = await ordersClient.PlaceStopMarketAlgoOrderAsync(symbol, BinanceOrderSide.Close(side), BinanceOrderSide.Position(side), quantity, sl, slId, ct);
+            var entry = Price(filled);
+            if (entry <= 0)
+                throw new InvalidOperationException("Entry order has no fill price.");
+
+            var tpRaw = side == PositionSide.Long
+                ? entry * (1 + tpPercent / 100m)
+                : entry * (1 - tpPercent / 100m);
+
+            var slRaw = side == PositionSide.Long
+                ? entry - stopDistance
+                : entry + stopDistance;
+
+            var tp = await exchangeInfo.RoundPriceAsync(symbol, tpRaw, ct);
+            var sl = await exchangeInfo.RoundPriceAsync(symbol, slRaw, ct);
+            var tpQty = await exchangeInfo.RoundQuantityAsync(symbol, quantity / 2m, ct);
+
+            if (tpQty <= 0)
+                throw new InvalidOperationException("Partial TP quantity is below Binance minimum.");
+
+            tpOrder = await ordersClient.PlaceLimitOrderAsync(
+                symbol,
+                BinanceOrderSide.Close(side),
+                BinanceOrderSide.Position(side),
+                tpQty,
+                tp,
+                tpId,
+                ct);
+
+            slOrder = await ordersClient.PlaceStopMarketAlgoOrderAsync(
+                symbol,
+                BinanceOrderSide.Close(side),
+                BinanceOrderSide.Position(side),
+                quantity,
+                sl,
+                slId,
+                ct);
 
             var now = clock.UtcNow;
 
@@ -85,10 +114,33 @@ public sealed class BinanceProtectedPositionService(
                 UpdatedAtUtc = now
             };
         }
-        catch
+        catch (Exception setupException)
         {
-            await TryCancelOrderAsync(symbol, tpOrder.OrderId, ct);
-            throw;
+            try
+            {
+                await CompensateFilledEntryAsync(
+                    bot,
+                    id,
+                    symbol,
+                    side,
+                    quantity,
+                    tpOrder?.OrderId,
+                    tpId,
+                    slOrder?.AlgoOrderId,
+                    slId,
+                    CancellationToken.None);
+            }
+            catch (Exception compensationException)
+            {
+                throw new AggregateException(
+                    $"Protected entry '{id}' was FILLED, protection setup failed, and exchange compensation also failed.",
+                    setupException,
+                    compensationException);
+            }
+
+            throw new InvalidOperationException(
+                $"Protected entry '{id}' was FILLED but protection setup failed. Exchange exposure was compensated.",
+                setupException);
         }
     }
 
@@ -116,14 +168,7 @@ public sealed class BinanceProtectedPositionService(
         }
 
         if (position.RemainingQuantity <= 0)
-        {
-            logger.LogInformation(
-                "Protected position already has no remaining quantity. Bot = {Bot} Position = {Position}",
-                position.BotName,
-                position.ShortId);
-
             return;
-        }
 
         var closeClientId = BinanceClientOrderId.Create(
             position.BotName,
@@ -141,12 +186,78 @@ public sealed class BinanceProtectedPositionService(
         position.CloseClientId = closeClientId;
         position.CloseOrderId = closeOrder.OrderId;
         position.CloseStatus = closeOrder.Status;
+    }
 
-        logger.LogInformation(
-            "Protected position close submitted. Bot = {Bot} Position = {Position} Quantity = {Quantity}",
+    public async Task CompensateFailedPersistenceAsync(BotPosition position, CancellationToken ct)
+    {
+        logger.LogError(
+            "Local persistence failed after protected Binance position was opened. Compensating. Bot = {Bot}, ShortId = {ShortId}, Side = {Side}, Remaining = {Remaining}",
             position.BotName,
             position.ShortId,
+            position.Side,
             position.RemainingQuantity);
+
+        await CompensateFilledEntryAsync(
+            position.BotName,
+            position.ShortId,
+            position.Symbol,
+            position.Side,
+            position.RemainingQuantity,
+            position.TpOrderId,
+            position.TpClientId,
+            position.SlOrderId,
+            position.SlClientId,
+            ct);
+    }
+
+    private async Task CompensateFilledEntryAsync(
+        string bot,
+        string shortId,
+        string symbol,
+        PositionSide side,
+        decimal quantity,
+        string? tpOrderId,
+        string? tpClientId,
+        string? slOrderId,
+        string? slClientId,
+        CancellationToken ct)
+    {
+        if (!string.IsNullOrWhiteSpace(tpOrderId))
+        {
+            try
+            {
+                await ordersClient.CancelOrderAsync(symbol, tpOrderId, ct);
+            }
+            catch
+            {
+                var open = await ordersClient.GetOpenOrdersAsync(symbol, ct);
+                if (open.Any(x => x.OrderId == tpOrderId ||
+                                  (!string.IsNullOrWhiteSpace(tpClientId) &&
+                                   x.ClientOrderId.Equals(tpClientId, StringComparison.OrdinalIgnoreCase))))
+                {
+                    throw;
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(slOrderId))
+        {
+            await safeOrders.SafeCancelAlgoAsync(symbol, slOrderId, slClientId, ct);
+        }
+
+        if (quantity <= 0)
+            return;
+
+        var closeClientId = BinanceClientOrderId.Create(bot, "CL", shortId);
+        var close = await safeOrders.SafePlaceMarketOrderAsync(
+            symbol,
+            BinanceOrderSide.Close(side),
+            BinanceOrderSide.Position(side),
+            quantity,
+            closeClientId,
+            ct);
+
+        await safeOrders.WaitForFillAsync(symbol, close, closeClientId, ct);
     }
 
     private async Task TryCancelOrderAsync(string symbol, string orderId, CancellationToken ct)
@@ -157,7 +268,10 @@ public sealed class BinanceProtectedPositionService(
         }
         catch (BinanceApiException ex) when (IsUnknownOrder(ex))
         {
-            logger.LogInformation("Standard Binance order was already absent while cancelling. Symbol = {Symbol} OrderId = {OrderId}", symbol, orderId);
+            logger.LogInformation(
+                "Standard Binance order was already absent while cancelling. Symbol = {Symbol} OrderId = {OrderId}",
+                symbol,
+                orderId);
         }
     }
 

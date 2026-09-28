@@ -55,7 +55,6 @@ public sealed class UserStreamOrderSubscriber(
 
                 subscribed = true;
                 logger.LogInformation("Subscribed to user-stream orders. Channel = {Channel}", channel);
-
                 await Task.Delay(Timeout.InfiniteTimeSpan, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -124,32 +123,26 @@ public sealed class UserStreamOrderSubscriber(
 
             if (!BinanceClientOrderId.TryParse(clientId, out var bot, out var role, out var shortId)
                 || !_handlers.TryGetValue(bot, out var handler))
-            {
-                logger.LogDebug(
-                    "Ignored Binance order event because client id is not owned by a registered bot. EventType = {EventType}, ClientId = {ClientId}",
-                    eventType,
-                    clientId);
-
                 return;
-            }
 
             var status = GetString(order, "X")
                          ?? GetString(order, "orderStatus")
                          ?? GetString(order, "algoStatus")
                          ?? GetString(order, "status");
 
+            var normalizedStatus = status?.ToUpperInvariant();
+
             var orderId = GetString(order, "i")
                           ?? GetString(order, "orderId")
                           ?? GetString(order, "algoId");
 
-            var symbol = GetString(order, "s")
-                         ?? GetString(order, "symbol")
-                         ?? "unknown";
-
+            var symbol = GetString(order, "s") ?? GetString(order, "symbol") ?? "unknown";
             var quantity = GetDecimal(order, "q");
             var executed = GetDecimal(order, "z");
-            var price = GetDecimal(order, "p");
-            var normalizedStatus = status?.ToUpperInvariant();
+            var price = FirstPositive(
+                GetDecimal(order, "ap"),
+                GetDecimal(order, "L"),
+                GetDecimal(order, "p"));
 
             var key = $"{eventType}:{orderId}:{clientId}:{normalizedStatus}:{executed.ToString(CultureInfo.InvariantCulture)}";
             if (!await eventDeduplication.TryBeginAsync(key, TimeSpan.FromHours(24), ct))
@@ -164,21 +157,9 @@ public sealed class UserStreamOrderSubscriber(
             var resolvedEnvironment = await ResolveEnvironmentAsync(bot, ct);
 
             await history.RecordOrderEventAsync(new OrderEventHistoryRecord(
-                key,
-                bot,
-                shortId,
-                clientId,
-                orderId,
-                role,
-                normalizedStatus,
-                GetString(order, "S"),
-                symbol,
-                resolvedEnvironment,
-                DateTime.UtcNow,
-                price,
-                quantity,
-                executed,
-                raw), ct);
+                key, bot, shortId, clientId, orderId, role, normalizedStatus,
+                GetString(order, "S"), symbol, resolvedEnvironment, DateTime.UtcNow,
+                price, quantity, executed, raw), ct);
 
             await historicalEvents.WriteAsync(new HistoricalEvent(
                 Guid.NewGuid(),
@@ -202,20 +183,27 @@ public sealed class UserStreamOrderSubscriber(
                     ["event_type"] = eventType,
                     ["role"] = role,
                     ["client_id"] = clientId,
-                    ["executed_quantity"] = executed
+                    ["executed_quantity"] = executed,
+                    ["average_fill_price"] = GetDecimal(order, "ap"),
+                    ["realized_profit"] = GetDecimal(order, "rp"),
+                    ["commission"] = GetDecimal(order, "n"),
+                    ["commission_asset"] = GetString(order, "N")
                 },
                 raw), ct);
 
-            if (role == "TP" && normalizedStatus == "FILLED")
+            var actualFill = eventType == "ORDER_TRADE_UPDATE"
+                             && normalizedStatus == "FILLED";
+
+            if (role == "TP" && actualFill)
                 await handler.HandleTpFilledAsync(shortId, executed, ct);
             else if (role == "TP" && normalizedStatus is "CANCELED" or "EXPIRED" or "REJECTED")
                 await handler.HandleTpTerminalAsync(shortId, normalizedStatus, ct);
-            else if (role == "SL" && IsTriggered(normalizedStatus))
+            else if (role == "SL" && actualFill)
                 await handler.HandleSlTriggeredAsync(shortId, ct);
-            else if (role is "S3" or "STOP3" && IsTriggered(normalizedStatus))
+            else if (role is "S3" or "STOP3" && actualFill)
                 await handler.HandleStop3TriggeredAsync(shortId, ct);
 
-            await positionLifecycle.RecordClosedAsync(bot, shortId, normalizedStatus, ct);
+            await positionLifecycle.RecordClosedAsync(bot, shortId, null, ct);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -237,8 +225,8 @@ public sealed class UserStreamOrderSubscriber(
             : environment.EnvironmentName;
     }
 
-    private static bool IsTriggered(string? status)
-        => status is "FILLED" or "FINISHED" or "TRIGGERED";
+    private static decimal FirstPositive(params decimal[] values)
+        => values.FirstOrDefault(x => x > 0);
 
     private static string? GetString(JsonElement element, string property) =>
         element.TryGetProperty(property, out var value)

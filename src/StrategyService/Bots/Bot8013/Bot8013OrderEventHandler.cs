@@ -8,6 +8,7 @@ namespace StrategyService.Bots.Bot8013;
 
 public sealed class Bot8013OrderEventHandler(
     IOptions<Bot8013Options> options,
-    IPositionStore positionStore, 
-    IClock clock)
-    : TpOnlyGridOrderEventHandler<Bot8013Options>(options.Value, positionStore, clock);
+    IPositionStore positionStore,
+    IClock clock,
+    TpOnlyTakeProfitRepairService takeProfitRepair)
+    : TpOnlyGridOrderEventHandler<Bot8013Options>(options.Value, positionStore, clock, takeProfitRepair);

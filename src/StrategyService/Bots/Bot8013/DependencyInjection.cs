@@ -18,12 +18,12 @@ public static class DependencyInjection
     {
         services.AddOptions<Bot8013Options>().Bind(configuration.GetSection(Bot8013Options.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<Bot8013Options>, Bot8013OptionsValidator>();
-       
         services.AddSingleton<IBinanceTradingConfiguration>(sp => sp.GetRequiredService<IOptions<Bot8013Options>>().Value);
-
         services.AddSingleton(sp => new TpOnlyGridGapPolicy<Bot8013Options>(
             sp.GetRequiredService<IOptions<Bot8013Options>>().Value,
             sp.GetRequiredService<GridSpacingPolicy>()));
+
+        services.AddSingleton<TpOnlyTakeProfitRepairService>();
 
         services.AddSingleton<ITradingStrategy, Bot8013Strategy>();
         services.AddSingleton<IBotTradeExecutor, Bot8013TradeExecutor>();
@@ -31,7 +31,6 @@ public static class DependencyInjection
         services.AddSingleton<IBotOrderEventHandler, Bot8013OrderEventHandler>();
         services.AddSingleton<IBotHealingService, Bot8013HealingService>();
         services.AddSingleton<ITradingSignalGenerator, Bot8013SignalGenerator>();
-
         return services;
     }
 }
