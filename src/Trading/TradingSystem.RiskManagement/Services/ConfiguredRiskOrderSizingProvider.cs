@@ -15,12 +15,13 @@ public sealed class ConfiguredRiskOrderSizingProvider(
 
     public async Task<RiskOrderSize?> GetAsync(string botName, CancellationToken ct)
     {
+        _options.BotProfiles.TryGetValue(botName, out var profile);
         var config = await configProvider.GetAsync(botName, ct);
-        if (config is not null && config.Quantity > 0 && config.Leverage > 0)
-            return new RiskOrderSize(config.Quantity, config.Leverage, null);
+        if (config is not null)
+            return config.Quantity > 0 && config.Leverage is >= 1 and <= 125
+                ? new RiskOrderSize(config.Quantity, config.Leverage, profile?.MaximumNotional)
+                : null;
 
-        return _options.BotProfiles.TryGetValue(botName, out var profile)
-            ? new RiskOrderSize(profile.Quantity, profile.Leverage, profile.MaximumNotional)
-            : null;
+        return profile is null ? null : new RiskOrderSize(profile.Quantity, profile.Leverage, profile.MaximumNotional);
     }
 }

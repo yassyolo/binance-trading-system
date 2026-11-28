@@ -59,7 +59,6 @@ builder.Services.AddOptions<TelegramOptions>().Bind(builder.Configuration.GetSec
 builder.Services.AddSingleton<IValidateOptions<TelegramOptions>, TelegramOptionsValidator>();
 builder.Services.AddHttpClient<TelegramNotificationService>();
 builder.Services.AddSingleton<TelegramTradingEngineNotifier>();
-builder.Services.RemoveAll<ITradingEngineNotifier>();
 builder.Services.AddSingleton<ITradingEngineNotifier, TradingEngineHistoryNotifier>();
 
 builder.Services.AddSingleton<IExchangeStateProvider, BinanceExchangeStateProvider>();

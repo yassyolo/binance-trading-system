@@ -20,6 +20,10 @@ public sealed class CentralRiskOptionsValidator : IValidateOptions<CentralRiskOp
         if (options.MaximumEstimatedNotional <= 0)
             e.Add("MaximumEstimatedNotional must be positive.");     
         
+        if (options.MaximumGrossNotionalPerBot < 0 || options.MaximumGrossNotionalPerSymbol < 0
+            || options.MaximumAbsoluteNetNotionalPerSymbol < 0)
+            e.Add("Gross and net notional limits cannot be negative.");
+
         if (options.MaximumDailyLoss < 0)
             e.Add("MaximumDailyLoss cannot be negative.");
         

@@ -2,5 +2,5 @@
 
 public interface IRiskAdmissionLifecycle
 {
-    Task CompleteAsync(string signalId, bool executionSucceeded, CancellationToken ct);
+    Task CompleteAsync(string signalId, bool executionSucceeded, bool executionAttempted, CancellationToken ct);
 }

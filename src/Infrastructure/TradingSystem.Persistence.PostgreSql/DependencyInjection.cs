@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using TradingSystem.Analytics.Contracts;
 using TradingSystem.Application.Risk.Contracts;
 using TradingSystem.BotRuntime.Commands;
@@ -54,8 +53,6 @@ public static class DependencyInjection
 
     private static void RegisterTradingHistory(IServiceCollection services)
     {
-        services.RemoveAll<ITradingPipelineRecorder>();
-
         services.AddSingleton<ITradingPipelineRecorder, PostgresTradingPipelineRecorder>();
         services.AddSingleton<ITradingHistoryQueryService, TradingHistoryQueryService>();
     }
@@ -67,7 +64,6 @@ public static class DependencyInjection
 
     private static void RegisterRiskAndReliability(IServiceCollection services)
     {
-        services.RemoveAll<IRiskStateProvider>();
         services.AddSingleton<IRiskStateProvider, PostgresRiskStateProvider>();
         services.AddSingleton<IReconciliationFindingStore, PostgresReconciliationFindingStore>();
     }
@@ -90,8 +86,6 @@ public static class DependencyInjection
 
     private static void RegisterPortfolio(IServiceCollection services)
     {
-        services.RemoveAll<IPortfolioPerformanceSource>();
-
         services.AddSingleton<IPortfolioPerformanceSource, PostgresPortfolioPerformanceSource>();
     }
 

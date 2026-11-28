@@ -211,7 +211,9 @@ public sealed class PortfolioSnapshotProvider(
 
     private PortfolioPositionSnapshot MapLivePosition(BotPosition p, decimal markPrice)
     {
-        var entryPrice = p.EntryPrice ?? markPrice;
+        var entryPrice = p.EntryPrice.GetValueOrDefault();
+        if (entryPrice <= 0)
+            throw new InvalidOperationException($"Open position '{p.BotName}/{p.ShortId}' has no valid entry price.");
         var quantity = p.RemainingQuantity;
         var notional = markPrice * quantity;
         var direction = p.Side == PositionSide.Long ? 1m : -1m;

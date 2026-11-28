@@ -15,23 +15,23 @@ public sealed class PostgresPortfolioPerformanceSource(
     {
         const string sql = """
             select 
-                coalesce(realized_pnl, 0)
+                realized_pnl
             from trading_history.positions
-            where closed_at_utc >= @DayStartUtc
-              and closed_at_utc < @DayEndUtc
-              and closed_at_utc is not null
-            order by closed_at_utc;
+            where status = 'Closed'
+              and realized_pnl is not null
+              and closed_at_utc >= @DayStartUtc
+              and closed_at_utc <= @AsOfUtc
+            order by closed_at_utc, position_id;
             """;
 
         var dayStartUtc = asOfUtc.Date;
-        var dayEndUtc = dayStartUtc.AddDays(1);
 
         await using var connection =  await connectionFactory.OpenAsync(ct);
 
         var closedPnls = (await connection.QueryAsync<decimal>(
             new CommandDefinition(
                 sql,
-                new { DayStartUtc = dayStartUtc, DayEndUtc = dayEndUtc },
+                new { DayStartUtc = dayStartUtc, AsOfUtc = asOfUtc },
                 commandTimeout: connectionFactory.CommandTimeoutSeconds,
                 cancellationToken: ct)))
                 .AsList();

@@ -16,6 +16,12 @@ public sealed class CentralRiskOptions
    
     public decimal MaximumEstimatedNotional { get; set; } = 100_000m;
           
+    public decimal MaximumGrossNotionalPerBot { get; set; }
+
+    public decimal MaximumGrossNotionalPerSymbol { get; set; }
+
+    public decimal MaximumAbsoluteNetNotionalPerSymbol { get; set; }
+
     public decimal MaximumDailyLoss { get; set; } = 500m;
     
     public decimal MaximumDailyDrawdownPercent { get; set; } = 5m;
@@ -24,7 +30,7 @@ public sealed class CentralRiskOptions
    
     public bool BlockWhenReconciliationHasCriticalFindings { get; set; } = true;
     
-    public int AdmissionReservationSeconds { get; set; } = 30;
+    public int AdmissionReservationSeconds { get; set; } = 120;
     
     public Dictionary<string, RiskBotProfile> BotProfiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

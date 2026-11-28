@@ -60,6 +60,7 @@ public sealed class TradingEngine(
 			return new(true, false, true, "Duplicate signal ignored.");
 
 		var executionSucceeded = false;
+		var executionAttempted = false;
 		var riskAdmissionCreated = false;
 		string? executedShortId = null;
 
@@ -161,6 +162,7 @@ public sealed class TradingEngine(
 
 			await AppendEventAsync(signal, TradingEventTypes.ExecutionRequested, new { signal.BotName, signal.Symbol, signal.Side }, ct);
 
+			executionAttempted = true;
 			var execution = await tradeExecutor.OpenAsync(signal.BotName, signal.Symbol, signal.Side, signal.Source, ct);
 
 			await AppendEventAsync(signal, execution.Succeeded ? TradingEventTypes.ExecutionCompleted : TradingEventTypes.ExecutionFailed, new { execution.Succeeded, execution.ShortId, execution.Reason }, ct, execution.ShortId);
@@ -228,7 +230,7 @@ public sealed class TradingEngine(
 			{
 				try
 				{
-					await riskAdmissionLifecycle.CompleteAsync(signal.SignalId, executionSucceeded, CancellationToken.None);
+					await riskAdmissionLifecycle.CompleteAsync(signal.SignalId, executionSucceeded, executionAttempted, CancellationToken.None);
 				}
 				catch (Exception ex)
 				{

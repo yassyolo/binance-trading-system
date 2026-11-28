@@ -30,38 +30,33 @@ public sealed class PostgresRiskStateProvider(
     private async Task<RiskRow> LoadLiveStateAsync(DateTime atUtc, CancellationToken ct)
     {
         const string sql = """
-            with 
-            day_bounds as (
+            with closed_today as (
                 select 
-                    date_trunc('day', @AtUtc) as day_start,
-                    date_trunc('day', @AtUtc) + interval '1 day' as day_end
-            ),
-            closed_today as (
-                select 
-                    realized_pnl, 
-                    closed_at_utc
-                from trading_history.positions, day_bounds
+                    realized_pnl,
+                    closed_at_utc,
+                    position_id
+                from trading_history.positions
                 where status = 'Closed'
-                  and closed_at_utc >= day_start
-                  and closed_at_utc < day_end
+                  and realized_pnl is not null
+                  and closed_at_utc >= @DayStartUtc
+                  and closed_at_utc <= @AtUtc
             ),
             ordered_outcomes as (
                 select realized_pnl,
                 sum(case when realized_pnl >= 0 then 1 else 0 end)
-                       over(order by closed_at_utc desc
+                       over(order by closed_at_utc desc, position_id desc
                             rows between unbounded preceding and current row) as wins_seen
                 from closed_today
             ),
             equity as (
                 select 
                     coalesce(max(s.final_balance), 0) as peak,
-                    coalesce((array_agg(s.final_balance order by r.completed_at_utc desc))[1], 0) as current
+                    coalesce((array_agg(s.final_balance order by r.completed_at_utc desc, r.run_id desc))[1], 0) as current
                 from trading.performance_snapshots s
                 join trading.performance_runs r on r.run_id = s.run_id
-                cross join day_bounds
                 where r.run_type = 'Live'
-                  and r.completed_at_utc >= day_start
-                  and r.completed_at_utc < day_end
+                  and r.completed_at_utc >= @DayStartUtc
+                  and r.completed_at_utc <= @AtUtc
             )
             select
                 coalesce((select sum(realized_pnl) from closed_today), 0) DailyRealizedPnl,
@@ -80,7 +75,7 @@ public sealed class PostgresRiskStateProvider(
         return await connection.QuerySingleAsync<RiskRow>(
             new CommandDefinition(
                 sql,
-                new { AtUtc = atUtc },
+                new { AtUtc = atUtc, DayStartUtc = atUtc.Date },
                 commandTimeout: connections.CommandTimeoutSeconds,
                 cancellationToken: ct));
     }

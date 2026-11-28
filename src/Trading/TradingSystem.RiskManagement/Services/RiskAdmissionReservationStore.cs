@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using TradingSystem.RiskManagement.Contracts;
 using TradingSystem.RiskManagement.Models;
 
@@ -6,46 +6,28 @@ namespace TradingSystem.RiskManagement.Services;
 
 public sealed class InMemoryRiskAdmissionReservationStore : IRiskAdmissionReservationStore
 {
-    private readonly ConcurrentDictionary<Guid, RiskAdmissionReservation> _reservations = new();
+    private readonly ConcurrentDictionary<string, RiskAdmissionReservation> _reservations = new(StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyCollection<RiskAdmissionReservation> GetActive(DateTime nowUtc)
     {
+        var active = new List<RiskAdmissionReservation>();
         foreach (var item in _reservations)
         {
-            if (item.Value.ExpiresAtUtc <= nowUtc)
-                _reservations.TryRemove(item.Key, out _);
+            if (item.Value.ExpiresAtUtc > nowUtc)
+                active.Add(item.Value);
+            else
+                _reservations.TryRemove(item);
         }
-
-        return _reservations.Values.ToArray();
+        return active;
     }
 
     public void Add(RiskAdmissionReservation reservation)
     {
         ArgumentNullException.ThrowIfNull(reservation);
-
-        if (string.IsNullOrWhiteSpace(reservation.SignalId))
-            throw new ArgumentException("Risk reservation SignalId is required.", nameof(reservation));
-
-        RemoveBySignalId(reservation.SignalId);
-       
-        _reservations[reservation.ReservationId] = reservation;
+        ArgumentException.ThrowIfNullOrWhiteSpace(reservation.SignalId);
+        _reservations[reservation.SignalId] = reservation;
     }
 
     public bool RemoveBySignalId(string signalId)
-    {
-        if (string.IsNullOrWhiteSpace(signalId))
-            return false;
-
-        var removed = false;
-
-        foreach (var item in _reservations)
-        {
-            if (!item.Value.SignalId.Equals(signalId, StringComparison.OrdinalIgnoreCase))
-                continue;
-
-            removed |= _reservations.TryRemove(item.Key, out _);
-        }
-
-        return removed;
-    }
+        => !string.IsNullOrWhiteSpace(signalId) && _reservations.TryRemove(signalId, out _);
 }

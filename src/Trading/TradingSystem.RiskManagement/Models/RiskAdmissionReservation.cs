@@ -3,7 +3,6 @@
 namespace TradingSystem.RiskManagement.Models;
 
 public sealed record RiskAdmissionReservation(
-    Guid ReservationId,
     string SignalId,
     string BotName,
     string Symbol,

@@ -1,9 +1,7 @@
 ﻿using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using TradingSystem.PortfolioManagement.Configuration;
-using TradingSystem.PortfolioManagement.Performance;
 using TradingSystem.PortfolioManagement.Provider;
 
 namespace TradingSystem.PortfolioManagement;
@@ -15,7 +13,6 @@ public static class DependencyInjection
         services.AddOptions<PortfolioOptions>().Bind(configuration.GetSection(PortfolioOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<PortfolioOptions>, PortfolioOptionsValidator>();
 
-        services.TryAddSingleton<IPortfolioPerformanceSource, NullPortfolioPerformanceSource>();
         services.AddSingleton<IPortfolioSnapshotProvider, PortfolioSnapshotProvider>();
 
         return services;

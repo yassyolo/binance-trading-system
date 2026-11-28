@@ -19,12 +19,8 @@ public static class DependencyInjection
         services.AddOptions<CentralRiskOptions>().Bind(configuration.GetSection(CentralRiskOptions.SectionName)).ValidateOnStart();
         services.AddSingleton<IValidateOptions<CentralRiskOptions>, CentralRiskOptionsValidator>();
 
-        services.TryAddSingleton<IRiskStateProvider, EmptyRiskStateProvider>();
         services.TryAddSingleton<IRiskOrderSizingProvider, ConfiguredRiskOrderSizingProvider>();
         services.AddSingleton<IRiskAdmissionReservationStore, InMemoryRiskAdmissionReservationStore>();
-
-        services.RemoveAll<ICentralRiskManager>();
-        services.RemoveAll<IRiskAdmissionLifecycle>();
 
         services.AddSingleton<CentralRiskManager>();
         services.AddSingleton<ICentralRiskManager>(sp => sp.GetRequiredService<CentralRiskManager>());
