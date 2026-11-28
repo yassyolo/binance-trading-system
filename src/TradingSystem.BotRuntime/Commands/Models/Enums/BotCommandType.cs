@@ -7,5 +7,7 @@ public enum BotCommandType
 	Pause, 
 	Resume, 
 	EmergencyStop, 
-	ClosePosition
+	ClosePosition,
+	CancelTakeProfit,
+	RecreateTakeProfit
 }

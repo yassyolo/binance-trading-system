@@ -15,13 +15,8 @@ public static class RequestValidation
 
         Required(errors, nameof(request.Reason), request.Reason, 500);
 
-        var dangerous = request.Command is BotCommandType.EmergencyStop or BotCommandType.ClosePosition or BotCommandType.CancelTakeProfit or BotCommandType.RecreateTakeProfit;
-        if (dangerous && !request.Confirmed)
-            Add(errors, nameof(request.Confirmed), "Confirmation is required for this command.");
-
-        var positionCommand = request.Command is BotCommandType.ClosePosition or BotCommandType.CancelTakeProfit or BotCommandType.RecreateTakeProfit;
-        if (positionCommand && string.IsNullOrWhiteSpace(request.PositionId))
-            Add(errors, nameof(request.PositionId), "PositionId is required for a position command.");
+        if (request.Command is not (BotCommandType.Start or BotCommandType.Stop))
+            Add(errors, nameof(request.Command), "Only Start and Stop are supported.");
 
         Throw(errors);
     }

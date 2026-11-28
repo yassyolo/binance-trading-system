@@ -4,12 +4,6 @@ import type { StatusTone } from '@/components/ui/StatusBadge'
 export const botCommandValues = {
   Start: 0,
   Stop: 1,
-  Pause: 2,
-  Resume: 3,
-  EmergencyStop: 4,
-  ClosePosition: 5,
-  CancelTakeProfit: 6,
-  RecreateTakeProfit: 7,
 } as const
 
 const commandLabels = [

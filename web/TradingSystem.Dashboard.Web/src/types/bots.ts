@@ -44,10 +44,6 @@ export interface BotConfigurationDto {
 export interface BotCommandRequest {
   command: number
   reason: string
-  confirmed: boolean
-  cancelOpenOrders: boolean
-  closeOpenPositions: boolean
-  positionId: string | null
 }
 
 export interface BotCommandDto {

@@ -11,18 +11,8 @@ public static class DashboardValidation
         if (string.IsNullOrWhiteSpace(r.Reason)) 
             throw new ArgumentException("A command reason is required.");
        
-        if (r.Command is BotCommandType.EmergencyStop 
-            or BotCommandType.ClosePosition 
-            or BotCommandType.CancelTakeProfit 
-            or BotCommandType.RecreateTakeProfit 
-            && !r.Confirmed)
-            throw new ArgumentException("This trading action requires explicit confirmation.");
-        
-        if (r.Command is BotCommandType.ClosePosition 
-            or BotCommandType.CancelTakeProfit 
-            or BotCommandType.RecreateTakeProfit 
-            && string.IsNullOrWhiteSpace(r.PositionId))
-            throw new ArgumentException("PositionId is required.");
+        if (r.Command is not (BotCommandType.Start or BotCommandType.Stop))
+            throw new ArgumentException("Only Start and Stop are supported.");
     }
     
     public static void Validate(BacktestRequest r)
