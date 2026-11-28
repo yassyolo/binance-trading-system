@@ -1,5 +1,5 @@
 import { apiRequest } from '@/api/api-client'
-import type { BacktestRequest, JobAcceptedDto, RunsQuery, RunSummaryDto} from '@/types/backtesting'
+import type { BacktestRequest, JobAcceptedDto, RunsQuery, RunSummaryDto} from '@/features/backtests/backtesting.types'
 
 export function createBacktest(request: BacktestRequest) {
   return apiRequest<JobAcceptedDto>('/backtests', {

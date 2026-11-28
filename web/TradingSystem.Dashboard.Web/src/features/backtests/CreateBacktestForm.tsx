@@ -10,7 +10,7 @@ import { ErrorState } from '@/components/ui/ErrorState'
 import { ParameterEditor, type ParameterRow } from '@/features/backtests/ParameterEditor'
 import { localInputValue } from '@/features/backtests/backtest-formatters'
 import { useCreateBacktest } from '@/features/backtests/backtests.queries'
-import type { JobAcceptedDto } from '@/types/backtesting'
+import type { JobAcceptedDto } from '@/features/backtests/backtesting.types'
 
 interface CreateBacktestFormProps {
   onAccepted: (job: JobAcceptedDto) => void

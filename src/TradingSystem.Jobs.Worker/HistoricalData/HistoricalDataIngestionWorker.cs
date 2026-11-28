@@ -3,9 +3,8 @@ using TradingSystem.Application.MarketData;
 using TradingSystem.Domain.MarketData;
 using TradingSystem.JobOrchestration.Contracts;
 using TradingSystem.JobOrchestration.Models;
-using TradingSystem.Jobs.Worker.Configuration;
 
-namespace TradingSystem.Jobs.Worker.Workers;
+namespace TradingSystem.Jobs.Worker.HistoricalData;
 
 public sealed class HistoricalDataIngestionWorker(
 	IHistoricalCandleRangeSource historicalCandleRangeSource,

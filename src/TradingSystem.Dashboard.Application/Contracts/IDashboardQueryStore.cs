@@ -4,7 +4,6 @@ using TradingSystem.Dashboard.Contracts.Models.Analytics;
 using TradingSystem.Dashboard.Contracts.Models.Audit;
 using TradingSystem.Dashboard.Contracts.Models.Charts;
 using TradingSystem.Dashboard.Contracts.Models.Health;
-using TradingSystem.Dashboard.Contracts.Models.Optimization;
 using TradingSystem.Dashboard.Contracts.Models.Positions;
 using TradingSystem.Dashboard.Contracts.Models.Signals;
 using TradingSystem.Dashboard.Contracts.Models.Trades;
@@ -29,9 +28,7 @@ public interface IDashboardQueryStore
 
     Task<IReadOnlyCollection<RunSummaryDto>> GetRunsAsync(DashboardQuery query, CancellationToken ct);
 
-    Task<IReadOnlyCollection<OptimizationTrialDto>> GetOptimizationTrialsAsync(Guid runId, int take, CancellationToken ct);
 
-    Task<IReadOnlyCollection<WalkForwardWindowDto>> GetWalkForwardWindowsAsync(Guid runId, CancellationToken ct);
 
     Task<StrategyComparisonDto?> CompareRunsAsync(Guid leftRunId, Guid rightRunId, CancellationToken ct);
 

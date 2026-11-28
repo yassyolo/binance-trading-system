@@ -2,7 +2,6 @@ using TradingSystem.Dashboard.Api.Exceptions;
 using TradingSystem.Dashboard.Contracts.Models.Backtesting;
 using TradingSystem.Dashboard.Contracts.Models.Bots;
 using TradingSystem.Dashboard.Contracts.Models.Enums;
-using TradingSystem.Dashboard.Contracts.Models.Optimization;
 
 namespace TradingSystem.Dashboard.Api.Validation;
 
@@ -68,105 +67,6 @@ public static class RequestValidation
             Add(errors, nameof(request.Parameters), "Parameters are required.");
         else if (request.Parameters.Count > 100)
             Add(errors, nameof(request.Parameters), "No more than 100 parameters are allowed.");
-
-        Throw(errors);
-    }
-
-    public static void Validate(
-        OptimizationRequest request)
-    {
-        var errors = NewErrors();
-
-        Bot(errors, request.BotName);
-        Symbol(errors, request.Symbol);
-        Period(errors, request.FromUtc, request.ToUtc);
-
-        Positive(
-            errors,
-            nameof(request.InitialBalance),
-            request.InitialBalance);
-
-        Required(
-            errors,
-            nameof(request.SignalSource),
-            request.SignalSource,
-            64);
-
-        Range(
-            errors,
-            nameof(request.TopResults),
-            request.TopResults,
-            1,
-            1000);
-
-        if (request.Ranges is null ||
-            request.Ranges.Count is 0 or > 20)
-        {
-            Add(
-                errors,
-                nameof(request.Ranges),
-                "Between 1 and 20 ranges are required.");
-        }
-        else
-        {
-            var duplicateNames =
-                request.Ranges
-                    .Where(range =>
-                        !string.IsNullOrWhiteSpace(range.Name))
-                    .GroupBy(
-                        range => range.Name,
-                        StringComparer.OrdinalIgnoreCase)
-                    .Where(group => group.Count() > 1)
-                    .Select(group => group.Key)
-                    .ToArray();
-
-            if (duplicateNames.Length > 0)
-            {
-                Add(
-                    errors,
-                    nameof(request.Ranges),
-                    $"Range names must be unique: {string.Join(", ", duplicateNames)}.");
-            }
-
-            foreach (var range in request.Ranges)
-            {
-                if (string.IsNullOrWhiteSpace(range.Name) ||
-                    range.Name.Length > 100)
-                {
-                    Add(
-                        errors,
-                        nameof(request.Ranges),
-                        "Every range needs a valid name.");
-                }
-
-                if (range.Step <= 0)
-                {
-                    Add(
-                        errors,
-                        nameof(request.Ranges),
-                        $"Step for {range.Name} must be greater than zero.");
-                }
-
-                if (range.To < range.From)
-                {
-                    Add(
-                        errors,
-                        nameof(request.Ranges),
-                        $"To for {range.Name} must be greater than or equal to From.");
-                }
-            }
-        }
-
-        if (request.WalkForward &&
-            (request.TrainBars is <= 0 ||
-             request.TestBars is <= 0 ||
-             request.StepBars is <= 0))
-        {
-            Add(
-                errors,
-                nameof(request.WalkForward),
-                "Positive TrainBars, TestBars and StepBars are required for walk-forward optimization.");
-        }
 
         Throw(errors);
     }

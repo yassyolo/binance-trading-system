@@ -4,10 +4,8 @@ using TradingSystem.Dashboard.Contracts.Models.Backtesting;
 using TradingSystem.JobOrchestration.Contracts;
 using TradingSystem.JobOrchestration.Models;
 using TradingSystem.Jobs.Worker.Configuration;
-using TradingSystem.Jobs.Worker.Exceptions;
-using TradingSystem.Jobs.Worker.Execution;
 
-namespace TradingSystem.Jobs.Worker.Workers;
+namespace TradingSystem.Jobs.Worker.Backtesting;
 
 public sealed class BacktestingJobWorker(
     IDashboardJobQueue jobQueue,

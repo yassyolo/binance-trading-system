@@ -7,7 +7,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { money, percent,  pnlClass, runStatusTone, score, utcDate } from '@/features/backtests/backtest-formatters'
 import { useRuns } from '@/features/backtests/backtests.queries'
-import type { RunsQuery, RunSummaryDto } from '@/types/backtesting'
+import type { RunsQuery, RunSummaryDto } from '@/features/backtests/backtesting.types'
 
 const columns: DataTableColumn<RunSummaryDto>[] = [
   {

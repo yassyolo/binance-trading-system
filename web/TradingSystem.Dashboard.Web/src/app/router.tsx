@@ -8,13 +8,12 @@ import { RequireAuthentication } from '@/features/auth/RequireAuthentication'
 import { AlertsPage } from '@/pages/AlertsPage'
 import { AnalyticsPage } from '@/pages/AnalyticsPage'
 import { AuditPage } from '@/pages/AuditPage'
-import { BacktestsPage } from '@/pages/BacktestsPage'
+import { BacktestsPage } from '@/features/backtests/BacktestsPage'
 import { BotDetailsPage } from '@/pages/BotDetailsPage'
 import { BotsPage } from '@/pages/BotsPage'
 import { HealthPage } from '@/pages/HealthPage'
 import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
-import { OptimizationPage } from '@/pages/OptimizationPage'
 import { OverviewPage } from '@/pages/OverviewPage'
 import { PositionsPage } from '@/pages/PositionsPage'
 import { SignalsPage } from '@/pages/SignalsPage'
@@ -68,10 +67,6 @@ export const router =
             {
               path: '/backtests',
               element: <BacktestsPage />,
-            },
-            {
-              path: '/optimizations',
-              element: <OptimizationPage />,
             },
             {
               path: '/health',

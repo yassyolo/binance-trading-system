@@ -14,10 +14,8 @@ using TradingSystem.Backtesting.Bots.Models;
 using TradingSystem.Dashboard.Contracts.Models.Backtesting;
 using TradingSystem.Domain.MarketData;
 using TradingSystem.JobOrchestration.Contracts;
-using TradingSystem.Jobs.Worker.Exceptions;
-using TradingSystem.Optimization.Mapping;
 
-namespace TradingSystem.Jobs.Worker.Execution;
+namespace TradingSystem.Jobs.Worker.Backtesting;
 
 public sealed class BacktestExecutionService(
     IServiceProvider services,

@@ -11,7 +11,7 @@ import { CreateBacktestForm } from '@/features/backtests/CreateBacktestForm'
 import type {
   JobAcceptedDto,
   RunsQuery,
-} from '@/types/backtesting'
+} from '@/features/backtests/backtesting.types'
 
 export function BacktestsPage() {
   const [acceptedJob, setAcceptedJob] =

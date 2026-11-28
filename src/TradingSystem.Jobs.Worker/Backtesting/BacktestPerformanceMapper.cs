@@ -3,7 +3,7 @@ using TradingSystem.Analytics.Models;
 using TradingSystem.Analytics.Models.Enums;
 using TradingSystem.Backtesting.Bots.Models;
 
-namespace TradingSystem.Optimization.Mapping;
+namespace TradingSystem.Jobs.Worker.Backtesting;
 
 public static class BacktestPerformanceMapper
 {

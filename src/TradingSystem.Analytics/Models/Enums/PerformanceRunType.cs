@@ -1,10 +1,8 @@
-﻿namespace TradingSystem.Analytics.Models.Enums;
+namespace TradingSystem.Analytics.Models.Enums;
 
 public enum PerformanceRunType 
 { 
-    Backtest, 
-    WalkForward, 
-    Optimization, 
-    Live 
+    Backtest = 0,
+    Live = 3
 }
 

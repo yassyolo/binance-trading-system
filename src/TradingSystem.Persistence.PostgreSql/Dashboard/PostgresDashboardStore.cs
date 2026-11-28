@@ -10,7 +10,6 @@ using TradingSystem.Dashboard.Contracts.Models.Bots;
 using TradingSystem.Dashboard.Contracts.Models.Charts;
 using TradingSystem.Dashboard.Contracts.Models.Health;
 using TradingSystem.Dashboard.Contracts.Models.Jobs;
-using TradingSystem.Dashboard.Contracts.Models.Optimization;
 using TradingSystem.Dashboard.Contracts.Models.Positions;
 using TradingSystem.Dashboard.Contracts.Models.Signals;
 using TradingSystem.Dashboard.Contracts.Models.Trades;
@@ -425,29 +424,13 @@ public sealed class PostgresDashboardStore(
                 run.started_at_utc as "StartedAtUtc",
                 run.completed_at_utc as "CompletedAtUtc",
                 run.status as "Status",
-                coalesce(snapshot.net_profit, (trial.metrics->>'netProfit')::numeric, walk_forward.net_profit) as "NetProfit",
-                coalesce(snapshot.win_rate_percent, (trial.metrics->>'winRatePercent')::numeric, walk_forward.win_rate_percent) as "WinRatePercent",
-                coalesce(snapshot.maximum_drawdown_percent, (trial.metrics->>'maximumDrawdownPercent')::numeric, walk_forward.maximum_drawdown_percent) as "MaxDrawdownPercent",
-                coalesce(snapshot.score, trial.score, walk_forward.score) as "Score"
+                snapshot.net_profit as "NetProfit",
+                snapshot.win_rate_percent as "WinRatePercent",
+                snapshot.maximum_drawdown_percent as "MaxDrawdownPercent",
+                snapshot.score as "Score"
             from trading.performance_runs run
             left join trading.performance_snapshots snapshot
               on snapshot.run_id = run.run_id
-            left join lateral (
-                select optimization.metrics, optimization.score
-                from trading.optimization_trials optimization
-                where optimization.optimization_run_id = run.run_id
-                order by optimization.selected desc, optimization.score desc
-                limit 1
-            ) trial on true
-            left join lateral (
-                select
-                    sum((wf.out_of_sample_metrics->>'netProfit')::numeric) as net_profit,
-                    avg((wf.out_of_sample_metrics->>'winRatePercent')::numeric) as win_rate_percent,
-                    max((wf.out_of_sample_metrics->>'maximumDrawdownPercent')::numeric) as maximum_drawdown_percent,
-                    avg(wf.out_of_sample_score) as score
-                from trading.walk_forward_windows wf
-                where wf.run_id = run.run_id
-            ) walk_forward on true
             where (@Bot is null or run.bot_name = @Bot)
             order by run.started_at_utc desc
             offset @Skip limit @Take;
@@ -461,123 +444,6 @@ public sealed class PostgresDashboardStore(
             .AsList();
     }
 
-    public async Task<IReadOnlyCollection<OptimizationTrialDto>> GetOptimizationTrialsAsync(Guid runId, int take, CancellationToken ct)
-    {
-        await using var c = await factory.OpenAsync(ct);
-
-        var rows = await c.QueryAsync<dynamic>(
-            new CommandDefinition(
-                """
-                select
-                    trial_id,
-                    parameters::text,
-                    score,
-                    metrics::text,
-                    selected,
-                    row_number() over(order by score desc) rank
-                from trading.optimization_trials
-                where optimization_run_id = @runId
-                order by score desc
-                limit @take
-                """,
-                new { runId, take = Take(take) },
-                cancellationToken: ct));
-
-        return rows.Select(x =>
-        {
-            using var parametersJson = JsonDocument.Parse((string)x.parameters);
-
-            var parameters = parametersJson.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.ToString());
-
-            using var metrics = JsonDocument.Parse((string)x.metrics);
-
-            decimal V(string name) => metrics.RootElement.TryGetProperty(name, out var value)
-                && value.TryGetDecimal(out var result)
-                ? result : 0;
-
-            int I(string name) => metrics.RootElement.TryGetProperty(name, out var value)
-                && value.TryGetInt32(out var result)
-                ? result : 0;
-
-            return new OptimizationTrialDto(
-                (Guid)x.trial_id,
-                (int)(long)x.rank,
-                parameters,
-                (decimal)x.score,
-                V("netProfit"),
-                V("maximumDrawdownPercent"),
-                V("winRatePercent"),
-                I("closedPositions"),
-                (bool)x.selected);
-        }).ToArray();
-    }
-
-
-    public async Task<IReadOnlyCollection<WalkForwardWindowDto>> GetWalkForwardWindowsAsync(Guid runId, CancellationToken ct)
-    {
-        await using var connection = await factory.OpenAsync(ct);
-
-        var rows = await connection.QueryAsync<dynamic>(
-            new CommandDefinition(
-                """
-                select
-                    window_number,
-                    train_from_utc,
-                    train_to_utc,
-                    test_from_utc,
-                    test_to_utc,
-                    selected_parameters::text,
-                    in_sample_score,
-                    out_of_sample_score,
-                    in_sample_metrics::text,
-                    out_of_sample_metrics::text
-                from trading.walk_forward_windows
-                where run_id = @runId
-                order by window_number;
-                """,
-                new { runId },
-                cancellationToken: ct));
-
-        return rows.Select(row =>
-        {
-            using var parametersJson = JsonDocument.Parse((string)row.selected_parameters);
-            using var inSampleJson = JsonDocument.Parse((string)row.in_sample_metrics);
-            using var outOfSampleJson = JsonDocument.Parse((string)row.out_of_sample_metrics);
-
-            var parameters = parametersJson.RootElement
-                .EnumerateObject()
-                .ToDictionary(x => x.Name, x => x.Value.ToString());
-
-            static decimal DecimalMetric(JsonElement root, string name)
-                => root.TryGetProperty(name, out var value) && value.TryGetDecimal(out var result)
-                    ? result
-                    : 0m;
-
-            static int IntMetric(JsonElement root, string name)
-                => root.TryGetProperty(name, out var value) && value.TryGetInt32(out var result)
-                    ? result
-                    : 0;
-
-            return new WalkForwardWindowDto(
-                (int)row.window_number,
-                (DateTime)row.train_from_utc,
-                (DateTime)row.train_to_utc,
-                (DateTime)row.test_from_utc,
-                (DateTime)row.test_to_utc,
-                parameters,
-                (decimal)row.in_sample_score,
-                (decimal)row.out_of_sample_score,
-                DecimalMetric(inSampleJson.RootElement, "netProfit"),
-                DecimalMetric(outOfSampleJson.RootElement, "netProfit"),
-                DecimalMetric(inSampleJson.RootElement, "maximumDrawdownPercent"),
-                DecimalMetric(outOfSampleJson.RootElement, "maximumDrawdownPercent"),
-                DecimalMetric(inSampleJson.RootElement, "winRatePercent"),
-                DecimalMetric(outOfSampleJson.RootElement, "winRatePercent"),
-                IntMetric(inSampleJson.RootElement, "closedPositions"),
-                IntMetric(outOfSampleJson.RootElement, "closedPositions"));
-        }).ToArray();
-    }
-
     public async Task<StrategyComparisonDto?> CompareRunsAsync(Guid leftRunId, Guid rightRunId, CancellationToken ct)
     {
         await using var command = await factory.OpenAsync(ct);
@@ -586,29 +452,13 @@ public sealed class PostgresDashboardStore(
             select
                 run.run_id,
                 run.bot_name || ' ' || run.strategy_version as label,
-                coalesce(snapshot.net_profit, (trial.metrics->>'netProfit')::numeric, walk_forward.net_profit) as net_profit,
-                coalesce(snapshot.maximum_drawdown_percent, (trial.metrics->>'maximumDrawdownPercent')::numeric, walk_forward.maximum_drawdown_percent) as maximum_drawdown_percent,
-                coalesce(snapshot.win_rate_percent, (trial.metrics->>'winRatePercent')::numeric, walk_forward.win_rate_percent) as win_rate_percent,
-                coalesce(snapshot.score, trial.score, walk_forward.score) as score
+                snapshot.net_profit as net_profit,
+                snapshot.maximum_drawdown_percent as maximum_drawdown_percent,
+                snapshot.win_rate_percent as win_rate_percent,
+                snapshot.score as score
             from trading.performance_runs run
             left join trading.performance_snapshots snapshot
               on snapshot.run_id = run.run_id
-            left join lateral (
-                select optimization.metrics, optimization.score
-                from trading.optimization_trials optimization
-                where optimization.optimization_run_id = run.run_id
-                order by optimization.selected desc, optimization.score desc
-                limit 1
-            ) trial on true
-            left join lateral (
-                select
-                    sum((wf.out_of_sample_metrics->>'netProfit')::numeric) as net_profit,
-                    avg((wf.out_of_sample_metrics->>'winRatePercent')::numeric) as win_rate_percent,
-                    max((wf.out_of_sample_metrics->>'maximumDrawdownPercent')::numeric) as maximum_drawdown_percent,
-                    avg(wf.out_of_sample_score) as score
-                from trading.walk_forward_windows wf
-                where wf.run_id = run.run_id
-            ) walk_forward on true
             where run.run_id = any(@Ids);
             """;
 
@@ -836,9 +686,6 @@ public sealed class PostgresDashboardStore(
 
         return await Job("Backtest", request, user, ct);
     }
-
-    public Task<JobAcceptedDto> EnqueueOptimizationAsync(OptimizationRequest request, string user, CancellationToken ct)
-        => Job("Optimization", request, user, ct);
 
     private async Task<JobAcceptedDto> Job(string type, object request, string user, CancellationToken ct)
     {

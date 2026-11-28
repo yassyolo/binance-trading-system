@@ -18,12 +18,6 @@ export const signalSourceOptions = [
   'TradingView',
 ] as const
 
-export const optimizationBots = [
-  'BOT8012',
-  'BOT8013',
-  'BOT8014',
-] as const
-
 export interface ParameterSuggestion {
   name: string
   defaultValue?: string
@@ -45,26 +39,6 @@ export function backtestParameterSuggestions(botName: string): ParameterSuggesti
     default:
       return []
   }
-}
-
-export interface OptimizationRangePreset {
-  name: string
-  from: string
-  to: string
-  step: string
-}
-
-const tpOnlyGridRanges: OptimizationRangePreset[] = [
-  { name: 'PriceDistance', from: '200', to: '600', step: '100' },
-  { name: 'ProfitDistance', from: '100', to: '300', step: '50' },
-  { name: 'CooldownSeconds', from: '60', to: '300', step: '60' },
-  { name: 'OrderSideLimit', from: '1', to: '4', step: '1' },
-]
-
-export function optimizationRangePresets(botName: string): OptimizationRangePreset[] {
-  return optimizationBots.includes(botName.trim().toUpperCase() as typeof optimizationBots[number])
-    ? tpOnlyGridRanges
-    : []
 }
 
 export function signalSourceDescription(source: string) {

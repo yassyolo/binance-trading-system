@@ -1,9 +1,8 @@
 using TradingSystem.Operations;
 using TradingSystem.Backtesting.Bots;
 using TradingSystem.Binance.Market;
-using TradingSystem.Jobs.Worker.Execution;
-using TradingSystem.Jobs.Worker.Workers;
-using TradingSystem.Optimization;
+using TradingSystem.Jobs.Worker.Backtesting;
+using TradingSystem.Jobs.Worker.HistoricalData;
 using TradingSystem.Persistence.PostgreSql.HistoricalData;
 using TradingSystem.Persistence.PostgreSql.Jobs;
 using TradingSystem.Persistence.PostgreSql;
@@ -17,7 +16,7 @@ builder.Services.Configure<HistoricalDataIngestionOptions>(builder.Configuration
 builder.Services.AddPostgresTradingHistory(builder.Configuration);
 builder.Services.AddServiceHeartbeat(builder.Configuration, "TradingJobsWorker");
 builder.Services.AddAlertEngine(builder.Configuration);
-builder.Services.AddBotBacktesting();builder.Services.AddTradingOptimization();
+builder.Services.AddBotBacktesting();
 builder.Services.AddSingleton<IDashboardJobQueue, PostgresDashboardJobQueue>();
 builder.Services.AddSingleton<PostgresHistoricalMarketDataStore>();
 builder.Services.AddSingleton<IHistoricalMarketDataStore>(s => s.GetRequiredService<PostgresHistoricalMarketDataStore>());
@@ -30,6 +29,6 @@ var baseAddress = ingestion.Environment.Equals("Demo", StringComparison.OrdinalI
 builder.Services.AddHttpClient<BinanceHistoricalCandleRangeSource>(c => {c.BaseAddress = new Uri(baseAddress);c.Timeout = TimeSpan.FromSeconds(60);});
 builder.Services.AddSingleton<TradingSystem.Application.MarketData.IHistoricalCandleRangeSource>(s => s.GetRequiredService<BinanceHistoricalCandleRangeSource>());
 builder.Services.AddSingleton<BacktestExecutionService>();
-builder.Services.AddSingleton<OptimizationExecutionService>();builder.Services.AddHostedService<BacktestingJobWorker>();
-builder.Services.AddHostedService<OptimizationJobWorker>();builder.Services.AddHostedService<HistoricalDataIngestionWorker>();
+builder.Services.AddHostedService<BacktestingJobWorker>();
+builder.Services.AddHostedService<HistoricalDataIngestionWorker>();
 await builder.Build().RunAsync();

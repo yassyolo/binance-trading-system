@@ -1,4 +1,4 @@
-﻿namespace TradingSystem.Jobs.Worker.Exceptions;
+﻿namespace TradingSystem.Jobs.Worker.Backtesting;
 
 public sealed class HistoricalDataUnavailableException : Exception
 {

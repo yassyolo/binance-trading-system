@@ -1,4 +1,4 @@
-﻿namespace TradingSystem.Jobs.Worker.Configuration;
+﻿namespace TradingSystem.Jobs.Worker.HistoricalData;
 
 public sealed record HistoricalDataIngestionOptions
 {

@@ -2,7 +2,7 @@ import { Clock3, Copy, FlaskConical } from 'lucide-react'
 import { Card } from '@/components/ui/Card'
 import { StatusBadge } from '@/components/ui/StatusBadge'
 import { utcDate } from '@/features/backtests/backtest-formatters'
-import type { JobAcceptedDto } from '@/types/backtesting'
+import type { JobAcceptedDto } from '@/features/backtests/backtesting.types'
 
 export function AcceptedJobPanel({job,}: {job: JobAcceptedDto}) {
   async function copyId() {

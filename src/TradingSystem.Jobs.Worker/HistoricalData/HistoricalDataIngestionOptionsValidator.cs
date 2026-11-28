@@ -1,6 +1,6 @@
 ﻿using Microsoft.Extensions.Options;
 
-namespace TradingSystem.Jobs.Worker.Configuration;
+namespace TradingSystem.Jobs.Worker.HistoricalData;
 
 public sealed class HistoricalDataIngestionOptionsValidator : IValidateOptions<HistoricalDataIngestionOptions>
 {
