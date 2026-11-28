@@ -21,6 +21,5 @@
 		<ProjectReference Include="../TradingSystem.Operations/TradingSystem.Operations.csproj" />
 	</ItemGroup>
 	<ItemGroup>
-		<ProjectReference Include="../TradingSystem.ReplayEngine/TradingSystem.ReplayEngine.csproj" />
 	</ItemGroup>
 </Project>

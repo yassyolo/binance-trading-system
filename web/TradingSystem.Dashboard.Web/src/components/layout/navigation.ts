@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react'
-import { Activity, Bot, ChartNoAxesCombined, FlaskConical, Gauge, HeartPulse, History, LayoutDashboard, Radio, ScrollText, SlidersHorizontal, TriangleAlert, WalletCards } from 'lucide-react'
+import { Activity, Bot, ChartNoAxesCombined, FlaskConical, HeartPulse, LayoutDashboard, Radio, ScrollText, SlidersHorizontal, TriangleAlert, WalletCards } from 'lucide-react'
 
 export interface NavigationItem {
   label: string
@@ -34,7 +34,6 @@ export const navigationGroups: NavigationGroup[] = [
       { label: 'Analytics', path: '/analytics', icon: ChartNoAxesCombined },
       { label: 'Backtests', path: '/backtests', icon: FlaskConical },
       { label: 'Optimization', path: '/optimizations', icon: SlidersHorizontal },
-      { label: 'Replays', path: '/replays', icon: History },
     ],
   },
   {
@@ -48,7 +47,6 @@ export const navigationGroups: NavigationGroup[] = [
   {
     label: 'Simulation',
     items: [
-      { label: 'Paper Trading', path: '/paper', icon: Gauge },
     ],
   },
 ]

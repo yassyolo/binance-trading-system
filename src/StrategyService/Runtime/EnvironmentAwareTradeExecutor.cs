@@ -5,11 +5,10 @@ using TradingSystem.BotRuntime.Configuration.Contracts;
 using TradingSystem.BotRuntime.Configuration.Models;
 using TradingSystem.Domain.Enums;
 
-namespace TradingSystem.PaperTrading.Executor;
+namespace StrategyService.Runtime;
 
 public sealed class EnvironmentAwareTradeExecutor(
     TradeExecutorRegistry liveExecutorRegistry,
-    PaperTradeExecutor paperExecutor,
     IBotRuntimeConfigurationProvider configurations) 
     : ITradeExecutor
 {
@@ -19,8 +18,7 @@ public sealed class EnvironmentAwareTradeExecutor(
         if (config is null)
             return TradeExecutionResult.Failure($"Runtime config for '{botName}' was not found. Execution is blocked.");
 
-        return IsPaper(config) ? await paperExecutor.OpenAsync(botName, symbol, side, source, ct)
-            : IsLive(config) ? await liveExecutorRegistry.OpenAsync(botName, symbol, side, source, ct)
+        return IsLive(config) ? await liveExecutorRegistry.OpenAsync(botName, symbol, side, source, ct)
             : TradeExecutionResult.Failure($"Unsupported execution environment '{config.Environment}' for '{botName}'.");
     }
 
@@ -30,13 +28,9 @@ public sealed class EnvironmentAwareTradeExecutor(
         if (config is null)
             return TradeExecutionResult.Failure($"Runtime config for '{botName}' was not found. Execution is blocked.");
 
-        return IsPaper(config) ? await paperExecutor.CloseAsync(botName, shortId, reason, ct)
-            : IsLive(config) ? await liveExecutorRegistry.CloseAsync(botName, shortId, reason, ct)
+        return IsLive(config) ? await liveExecutorRegistry.CloseAsync(botName, shortId, reason, ct)
             : TradeExecutionResult.Failure($"Unsupported execution environment '{config.Environment}' for '{botName}'.");
     }
-
-    private static bool IsPaper(BotRuntimeConfiguration config) 
-        => config.Environment.Equals("Paper", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsLive(BotRuntimeConfiguration config)
         => config.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase) 

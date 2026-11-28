@@ -10,24 +10,17 @@ using TradingSystem.EventStore.Contracts;
 using TradingSystem.EventStore.TradingTimeline;
 using TradingSystem.Observability.Pipeline;
 using TradingSystem.Operations.Contracts;
-using TradingSystem.PaperTrading.Contracts;
 using TradingSystem.Persistence.PostgreSql.Analytics;
 using TradingSystem.Persistence.PostgreSql.BotRuntime;
 using TradingSystem.Persistence.PostgreSql.Configuration;
 using TradingSystem.Persistence.PostgreSql.Connections;
 using TradingSystem.Persistence.PostgreSql.EventStore;
 using TradingSystem.Persistence.PostgreSql.Operations;
-using TradingSystem.Persistence.PostgreSql.PaperTrading;
 using TradingSystem.Persistence.PostgreSql.Portfolio;
 using TradingSystem.Persistence.PostgreSql.Reliability;
-using TradingSystem.Persistence.PostgreSql.Replay;
 using TradingSystem.Persistence.PostgreSql.TradingHistory;
 using TradingSystem.PortfolioManagement.Performance;
-using TradingSystem.PortfolioManagement.Position;
 using TradingSystem.Reconciliation.Contracts;
-using TradingSystem.ReplayEngine.Contracts;
-using TradingSystem.ReplayEngine.Evaluator;
-using TradingSystem.ReplayEngine.Store;
 
 namespace TradingSystem.Persistence.PostgreSql;
 
@@ -54,9 +47,7 @@ public static class DependencyInjection
         RegisterBotRuntime(services);
         RegisterOperations(services);
         RegisterPortfolio(services);
-        RegisterPaperTrading(services);
         RegisterEventStore(services);
-        RegisterReplayEngine(services);
 
         return services;
     }
@@ -104,30 +95,12 @@ public static class DependencyInjection
         services.AddSingleton<IPortfolioPerformanceSource, PostgresPortfolioPerformanceSource>();
     }
 
-    private static void RegisterPaperTrading(IServiceCollection services)
-    {
-        services.RemoveAll<IPaperTradingStore>();
-        services.RemoveAll<IPaperPortfolioPositionSource>();
-
-        services.AddSingleton<PostgresPaperTradingStore>();
-        services.AddSingleton<IPaperTradingStore>(sp => sp.GetRequiredService<PostgresPaperTradingStore>());
-        services.AddSingleton<IPaperPortfolioPositionSource>(sp => sp.GetRequiredService<PostgresPaperTradingStore>());
-    }
-
     private static void RegisterEventStore(IServiceCollection services)
     {
         services.AddSingleton<ITradingEventStore, PostgresTradingEventStore>();
         services.AddSingleton<ITradingEventStoreReader, TradingEventStoreReader>();
     }
 
-    private static void RegisterReplayEngine(IServiceCollection services)
-    {
-        services.AddSingleton<PostgresReplayStore>();
-        services.AddSingleton<IReplayJobStore>(sp => sp.GetRequiredService<PostgresReplayStore>());
-        services.AddSingleton<IReplayEventSource>(sp => sp.GetRequiredService<PostgresReplayStore>());
-        services.AddSingleton<IReplayStrategyEvaluator, RecordedStrategyEvaluator>();
-        services.AddSingleton<ReplayEngine.Engine.ReplayEngine>();
-    }
 }
 
  

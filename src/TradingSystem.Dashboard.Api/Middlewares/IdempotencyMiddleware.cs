@@ -151,9 +151,7 @@ public sealed class IdempotencyMiddleware(RequestDelegate next)
         => request.Method == HttpMethods.Post 
         && (request.Path.StartsWithSegments("/api/v1/bots") 
         || request.Path.StartsWithSegments("/api/v1/backtests") 
-        || request.Path.StartsWithSegments("/api/v1/optimizations") 
-        || request.Path.StartsWithSegments("/api/v1/replays") 
-        || request.Path.StartsWithSegments("/api/v1/paper"));
+        || request.Path.StartsWithSegments("/api/v1/optimizations"));
 
     private static bool IsValidKey(string? key) 
         => key is { Length: >= 16 and <= 128 } 

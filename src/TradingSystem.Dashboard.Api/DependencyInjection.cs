@@ -13,7 +13,6 @@ using TradingSystem.Dashboard.Api.Exceptions;
 using TradingSystem.Dashboard.Api.Middlewares;
 using TradingSystem.Dashboard.Application.Contracts;
 using TradingSystem.Operations;
-using TradingSystem.PaperTrading.Configuration;
 using TradingSystem.Persistence.PostgreSql;
 using TradingSystem.Persistence.PostgreSql.Dashboard;
 
@@ -35,7 +34,6 @@ public static class DependencyInjection
         AddCors(services, configuration, environment);
         AddRateLimiting(services);
         AddForwardedHeaders(services);
-        AddPaperTradingOptions(services, configuration);
 
         services.AddHealthChecks();
 
@@ -268,9 +266,4 @@ public static class DependencyInjection
             });
     }
 
-    private static void AddPaperTradingOptions(IServiceCollection services, IConfiguration configuration)
-    {
-        services.AddOptions<PaperTradingOptions>().Bind(configuration.GetSection(PaperTradingOptions.SectionName)).ValidateOnStart();
-        services.AddSingleton<IValidateOptions<PaperTradingOptions>, PaperTradingOptionsValidator>();
-    }
 }

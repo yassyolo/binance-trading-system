@@ -4,7 +4,7 @@ import type { StatusTone } from '@/components/ui/StatusBadge'
 export { money, relativeTime, shortUtc } from '@/lib/formatters'
 
 const runtimeStatuses = ['Stopped', 'Running', 'Paused', 'EmergencyStopped', 'Faulted'] as const
-const environments = ['Demo', 'Production', 'Paper'] as const
+const environments = ['Demo', 'Production'] as const
 
 export function runtimeStatusLabel(status: BotRuntimeStatus) {
   if (typeof status === 'number')

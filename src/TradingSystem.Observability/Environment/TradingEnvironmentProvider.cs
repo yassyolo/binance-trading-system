@@ -17,7 +17,7 @@ public sealed class TradingEnvironmentProvider(
             if (!string.IsNullOrWhiteSpace(environmentOverride))
                 return environmentOverride;
 
-            return string.IsNullOrWhiteSpace(_options.EnvironmentName) ? "Paper" : _options.EnvironmentName.Trim();
+            return string.IsNullOrWhiteSpace(_options.EnvironmentName) ? "Demo" : _options.EnvironmentName.Trim();
         }
     }
 }

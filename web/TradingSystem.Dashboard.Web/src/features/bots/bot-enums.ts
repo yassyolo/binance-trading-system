@@ -4,7 +4,6 @@ import type { StatusTone } from '@/components/ui/StatusBadge'
 export const tradingEnvironmentValues = {
   Demo: 0,
   Production: 1,
-  Paper: 2,
 } as const
 
 export const botCommandValues = {
@@ -43,9 +42,7 @@ export function environmentLabel(value: TradingEnvironment) {
       ? 'Demo'
       : value === 1
         ? 'Production'
-        : value === 2
-          ? 'Paper'
-          : `Unknown (${value})`
+        : `Unknown (${value})`
 
   return value
 }
@@ -57,8 +54,6 @@ export function environmentValue(value: TradingEnvironment) {
   switch (value.toLowerCase()) {
     case 'production':
       return tradingEnvironmentValues.Production
-    case 'paper':
-      return tradingEnvironmentValues.Paper
     default:
       return tradingEnvironmentValues.Demo
   }

@@ -16,9 +16,7 @@ import { LoginPage } from '@/pages/LoginPage'
 import { NotFoundPage } from '@/pages/NotFoundPage'
 import { OptimizationPage } from '@/pages/OptimizationPage'
 import { OverviewPage } from '@/pages/OverviewPage'
-import { PaperTradingPage } from '@/pages/PaperTradingPage'
 import { PositionsPage } from '@/pages/PositionsPage'
-import { ReplaysPage } from '@/pages/ReplaysPage'
 import { SignalsPage } from '@/pages/SignalsPage'
 import { TradesPage } from '@/pages/TradesPage'
 
@@ -76,10 +74,6 @@ export const router =
               element: <OptimizationPage />,
             },
             {
-              path: '/replays',
-              element: <ReplaysPage />,
-            },
-            {
               path: '/health',
               element: <HealthPage />,
             },
@@ -90,10 +84,6 @@ export const router =
             {
               path: '/audit',
               element: <AuditPage />,
-            },
-            {
-              path: '/paper',
-              element: <PaperTradingPage />,
             },
             {
               path: '*',

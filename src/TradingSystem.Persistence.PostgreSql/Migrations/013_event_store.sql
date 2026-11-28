@@ -32,6 +32,6 @@ CREATE INDEX IF NOT EXISTS ix_events_event_type ON trading_event_store.events (e
 CREATE INDEX IF NOT EXISTS ix_events_payload_gin ON trading_event_store.events USING GIN (payload jsonb_path_ops);
 
 COMMENT ON TABLE trading_event_store.events IS
-'Append-only domain and integration event log. Operational state tables remain the read-model source of truth; this table provides traceability,  replay input and timeline reconstruction.';
+'Append-only domain and integration event log. Operational state tables remain the read-model source of truth; this table provides traceability and timeline reconstruction.';
 
 REVOKE UPDATE,  DELETE,  TRUNCATE ON trading_event_store.events FROM PUBLIC;

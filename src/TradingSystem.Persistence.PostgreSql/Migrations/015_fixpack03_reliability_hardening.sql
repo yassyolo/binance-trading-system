@@ -7,19 +7,12 @@ ALTER TABLE trading_dashboard.bot_commands
 ALTER TABLE trading_dashboard.jobs
     ADD COLUMN IF NOT EXISTS completed_by_worker_id varchar(200);
 
-ALTER TABLE trading_replay.jobs
-    ADD COLUMN IF NOT EXISTS completed_by_worker_id varchar(300);
-
 CREATE INDEX IF NOT EXISTS ix_bot_commands_completed_worker
     ON trading_dashboard.bot_commands(completed_by_worker_id, completed_at_utc DESC)
     WHERE completed_by_worker_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS ix_dashboard_jobs_completed_worker
     ON trading_dashboard.jobs(completed_by_worker_id, completed_at_utc DESC)
-    WHERE completed_by_worker_id IS NOT NULL;
-
-CREATE INDEX IF NOT EXISTS ix_replay_jobs_completed_worker
-    ON trading_replay.jobs(completed_by_worker_id, completed_at_utc DESC)
     WHERE completed_by_worker_id IS NOT NULL;
 
 -- Canonical service-level health projection: one latest instance per component.

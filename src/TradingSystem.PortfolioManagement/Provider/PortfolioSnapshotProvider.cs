@@ -8,14 +8,12 @@ using TradingSystem.Domain.Positions;
 using TradingSystem.PortfolioManagement.Configuration;
 using TradingSystem.PortfolioManagement.Models;
 using TradingSystem.PortfolioManagement.Performance;
-using TradingSystem.PortfolioManagement.Position;
 
 namespace TradingSystem.PortfolioManagement.Provider;
 
 public sealed class PortfolioSnapshotProvider(
     IOptions<PortfolioOptions> options,
     IPositionStore positionStore,
-    IPaperPortfolioPositionSource paperPositionStore,
     IMarketPriceProvider markPriceProvider,
     IPortfolioPerformanceSource performanceSource,
     IClock clock,
@@ -69,16 +67,10 @@ public sealed class PortfolioSnapshotProvider(
 
         var botNames = _options.Bots.Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-        var livePositionsTask = LoadRedisPositionsAsync(botNames, ct);
-        var paperPositionsTask = paperPositionStore.GetOpenAsync(ct);
 
-        await Task.WhenAll(livePositionsTask, paperPositionsTask);
-
-        var redisPositions = await livePositionsTask;
-        var paperPositions = await paperPositionsTask;
+        var redisPositions = await LoadRedisPositionsAsync(botNames, ct);
 
         var symbols = redisPositions.Select(x => x.Symbol)
-            .Concat(paperPositions.Select(x => x.Symbol))
             .Where(x => !string.IsNullOrWhiteSpace(x))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
@@ -86,7 +78,6 @@ public sealed class PortfolioSnapshotProvider(
         var prices = await LoadPricesAsync(symbols, ct);
 
         var positions = redisPositions.Select(x => MapLivePosition(x, prices[x.Symbol]))
-            .Concat(paperPositions.Select(x => MapPaperPosition(x, prices[x.Symbol])))
             .GroupBy(x => new { x.BotName, x.PositionId })
             .Select(x => x.First())
             .ToArray();
@@ -123,9 +114,8 @@ public sealed class PortfolioSnapshotProvider(
             .OrderBy(x => x.BotName, StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        logger.LogInformation("Portfolio snapshot built. RedisPositions = {RedisPositions}, PaperPositions = {PaperPositions}, TotalPositions = {TotalPositions}, GrossNotional = {GrossNotional}, NetNotional = {NetNotional}, Equity = {Equity}",
+        logger.LogInformation("Portfolio snapshot built. RedisPositions = {RedisPositions}, TotalPositions = {TotalPositions}, GrossNotional = {GrossNotional}, NetNotional = {NetNotional}, Equity = {Equity}",
             redisPositions.Count,
-            paperPositions.Count,
             positions.Length,
             positions.Sum(x => x.Notional),
             positions.Sum(x => x.SignedNotional),
@@ -240,27 +230,6 @@ public sealed class PortfolioSnapshotProvider(
             unrealizedPnl,
             notional / _options.DefaultLeverage,
             p.ParentFilledAtUtc ?? p.CreatedAtUtc);
-    }
-
-    private PortfolioPositionSnapshot MapPaperPosition(PaperPortfolioPosition p, decimal markPrice)
-    {
-        var notional = markPrice * p.Quantity;
-        var direction = p.Side == PositionSide.Long ? 1m : -1m;
-        var unrealizedPnl = (markPrice - p.EntryPrice) * p.Quantity * direction;
-
-        return new PortfolioPositionSnapshot(
-            p.BotName,
-            p.ShortId,
-            p.Symbol,
-            p.Side,
-            p.Quantity,
-            p.EntryPrice,
-            markPrice,
-            notional,
-            notional * direction,
-            unrealizedPnl,
-            notional / _options.DefaultLeverage,
-            p.OpenedAtUtc);
     }
 
     private PortfolioSnapshot Empty(DateTime now) => new(

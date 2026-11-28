@@ -3,8 +3,6 @@ using TradingSystem.Dashboard.Contracts.Models.Backtesting;
 using TradingSystem.Dashboard.Contracts.Models.Bots;
 using TradingSystem.Dashboard.Contracts.Models.Enums;
 using TradingSystem.Dashboard.Contracts.Models.Optimization;
-using TradingSystem.ReplayEngine.Models;
-using TradingSystem.ReplayEngine.Models.Enums;
 
 namespace TradingSystem.Dashboard.Api.Validation;
 
@@ -17,6 +15,9 @@ public static class RequestValidation
         var errors = NewErrors();
 
         Positive(errors, nameof(request.ExpectedVersion), request.ExpectedVersion);
+        if (!Enum.IsDefined(request.Environment))
+            Add(errors, nameof(request.Environment), "Unsupported trading environment.");
+
         Required(errors, nameof(request.StrategyType), request.StrategyType, 128);
         Symbol(errors, request.Symbol);
         Required(errors, nameof(request.SignalSource), request.SignalSource, 64);
@@ -166,38 +167,6 @@ public static class RequestValidation
                 nameof(request.WalkForward),
                 "Positive TrainBars, TestBars and StepBars are required for walk-forward optimization.");
         }
-
-        Throw(errors);
-    }
-
-    public static void Validate(
-        CreateReplayRequest request)
-    {
-        var errors = NewErrors();
-
-        if (string.IsNullOrWhiteSpace(request.Name) ||
-            request.Name.Length > 150)
-        {
-            Add(
-                errors,
-                nameof(request.Name),
-                "Replay name is required and must be at most 150 characters.");
-        }
-
-        if (request.FromGlobalPosition.HasValue 
-            && request.ToGlobalPosition.HasValue 
-            && request.FromGlobalPosition > request.ToGlobalPosition)
-            Add(errors, "range", "FromGlobalPosition must not be greater than ToGlobalPosition.");
-
-        if (request.FromUtc.HasValue
-            && request.ToUtc.HasValue
-            && request.FromUtc >= request.ToUtc)
-            Add(errors, "range", "FromUtc must be earlier than ToUtc.");
-
-        if (request.Mode == ReplayMode.StrategyComparison
-            && (string.IsNullOrWhiteSpace(request.CandidateStrategyPluginId) 
-            || string.IsNullOrWhiteSpace(request.CandidateStrategyVersion)))
-            Add(errors, "candidateStrategy", "Strategy comparison requires candidate plugin id and version.");
 
         Throw(errors);
     }

@@ -26,7 +26,7 @@ public sealed class Bot8016PositionLifecycleService(
 
     public async Task HandleTpFilledAsync(string shortId, decimal executedQuantity, CancellationToken ct)
     {
-        if (await IsPaperAsync(ct))
+        if (await IsTradingUnavailableAsync(ct))
             return;
 
         var position = await positionStore.GetAsync(_options.BotName, shortId, ct);
@@ -59,7 +59,7 @@ public sealed class Bot8016PositionLifecycleService(
 
     public async Task HandleSlTriggeredAsync(string shortId, CancellationToken ct)
     {
-        if (await IsPaperAsync(ct))
+        if (await IsTradingUnavailableAsync(ct))
             return;
 
         var position = await positionStore.GetAsync(_options.BotName, shortId, ct);
@@ -106,7 +106,7 @@ public sealed class Bot8016PositionLifecycleService(
 
     public async Task HandleStop3TriggeredAsync(string shortId, CancellationToken ct)
     {
-        if (await IsPaperAsync(ct))
+        if (await IsTradingUnavailableAsync(ct))
             return;
 
         var position = await positionStore.GetAsync(_options.BotName, shortId, ct);
@@ -152,7 +152,7 @@ public sealed class Bot8016PositionLifecycleService(
 
     public async Task TryCreateStop3AfterBreakoutAsync(decimal oneMinuteClose, CancellationToken cancellationToken)
     {
-        if (await IsPaperAsync(cancellationToken))
+        if (await IsTradingUnavailableAsync(cancellationToken))
             return;
 
         var positions = await positionStore.GetAllAsync(_options.BotName, cancellationToken);
@@ -200,7 +200,7 @@ public sealed class Bot8016PositionLifecycleService(
 
     public async Task ExitOnTeethCrossAsync(decimal oneMinuteClose, decimal teeth, CancellationToken cancellationToken)
     {
-        if (await IsPaperAsync(cancellationToken))
+        if (await IsTradingUnavailableAsync(cancellationToken))
             return;
 
         var positions = await positionStore.GetAllAsync(_options.BotName, cancellationToken);
@@ -227,13 +227,14 @@ public sealed class Bot8016PositionLifecycleService(
         }
     }
 
-    private async Task<bool> IsPaperAsync(CancellationToken cancellationToken)
+    private async Task<bool> IsTradingUnavailableAsync(CancellationToken cancellationToken)
     {
         var config = await runtimeConfigurations.GetAsync(_options.BotName, cancellationToken);
         if (config is null)
             return true;
 
-        return config.Environment.Equals("Paper", StringComparison.OrdinalIgnoreCase);
+        return !config.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase)
+            && !config.Environment.Equals("Production", StringComparison.OrdinalIgnoreCase);
     }
     private async Task<bool> TryCancelStandardOrderAsync(string symbol, string orderId, CancellationToken ct)
     {

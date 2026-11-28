@@ -3,6 +3,5 @@
 public enum TradingEnvironment 
 { 
     Demo = 0, 
-    Production = 1,
-    Paper = 2
+    Production = 1
 }

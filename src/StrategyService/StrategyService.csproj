@@ -19,7 +19,6 @@
 		<ProjectReference Include="../TradingSystem.Infrastructure/TradingSystem.Infrastructure.csproj" />
 		<ProjectReference Include="../TradingSystem.Observability/TradingSystem.Observability.csproj" />
 		<ProjectReference Include="../TradingSystem.Operations/TradingSystem.Operations.csproj" />
-		<ProjectReference Include="../TradingSystem.PaperTrading/TradingSystem.PaperTrading.csproj" />
 		<ProjectReference Include="../TradingSystem.Persistence.PostgreSql/TradingSystem.Persistence.PostgreSql.csproj" />
 		<ProjectReference Include="../TradingSystem.Prometheus/TradingSystem.Prometheus.csproj" />
 		<ProjectReference Include="../TradingSystem.Reconciliation/TradingSystem.Reconciliation.csproj" />

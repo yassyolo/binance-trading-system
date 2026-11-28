@@ -32,5 +32,4 @@ builder.Services.AddSingleton<TradingSystem.Application.MarketData.IHistoricalCa
 builder.Services.AddSingleton<BacktestExecutionService>();
 builder.Services.AddSingleton<OptimizationExecutionService>();builder.Services.AddHostedService<BacktestingJobWorker>();
 builder.Services.AddHostedService<OptimizationJobWorker>();builder.Services.AddHostedService<HistoricalDataIngestionWorker>();
-builder.Services.AddHostedService<ReplayJobWorker>();
 await builder.Build().RunAsync();

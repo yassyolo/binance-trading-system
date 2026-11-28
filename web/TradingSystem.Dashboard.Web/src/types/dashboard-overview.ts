@@ -9,7 +9,6 @@ export type BotRuntimeStatus =
 export type TradingEnvironment =
   | 'Demo'
   | 'Production'
-  | 'Paper'
   | number
 
 export interface BotOverviewDto {
