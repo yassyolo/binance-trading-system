@@ -1,5 +1,5 @@
 import { apiRequest } from '@/api/api-client'
-import type { AnalyticsFilter, AnalyticsSummaryDto, EquityPointDto, PriceChartDto, PriceChartFilter } from '@/types/analytics'
+import type { AnalyticsFilter, AnalyticsSummaryDto, EquityPointDto } from '@/types/analytics'
 
 function appendOptional(parameters: URLSearchParams, name: string, value: string | undefined) {
   if (value?.trim())
@@ -26,10 +26,4 @@ export function getEquity(botName?: string, signal?: AbortSignal) {
   const suffix = parameters.size ? `?${parameters}` : ''
 
   return apiRequest<EquityPointDto[]>(`/analytics/equity${suffix}`, { method: 'GET', signal})
-}
-
-export function getPriceChart(filter: PriceChartFilter, signal?: AbortSignal,) {
-  const parameters = new URLSearchParams({fromUtc: filter.fromUtc, toUtc: filter.toUtc,})
-
-  return apiRequest<PriceChartDto>(`/charts/${encodeURIComponent(filter.symbol.toUpperCase())}/${encodeURIComponent(filter.interval.toLowerCase())}?${parameters}`, { method: 'GET', signal },)
 }

@@ -1,0 +1,9 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net9.0</TargetFramework>
+	</PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\Trading\TradingSystem.Domain\TradingSystem.Domain.csproj" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="9.0.0" />
+  <ProjectReference Include="..\..\Strategies\TradingSystem.Strategies\TradingSystem.Strategies.csproj" /></ItemGroup>
+</Project>

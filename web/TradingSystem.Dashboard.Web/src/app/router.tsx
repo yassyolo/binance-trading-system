@@ -5,29 +5,20 @@ import {
 
 import { AppShell } from '@/components/layout/AppShell'
 import { RequireAuthentication } from '@/features/auth/RequireAuthentication'
-import { AlertsPage } from '@/pages/AlertsPage'
-import { AnalyticsPage } from '@/pages/AnalyticsPage'
-import { AuditPage } from '@/pages/AuditPage'
-import { BacktestsPage } from '@/features/backtests/BacktestsPage'
-import { BotDetailsPage } from '@/pages/BotDetailsPage'
-import { BotsPage } from '@/pages/BotsPage'
-import { HealthPage } from '@/pages/HealthPage'
-import { LoginPage } from '@/pages/LoginPage'
-import { NotFoundPage } from '@/pages/NotFoundPage'
-import { OverviewPage } from '@/pages/OverviewPage'
-import { PositionsPage } from '@/pages/PositionsPage'
-import { SignalsPage } from '@/pages/SignalsPage'
-import { TradesPage } from '@/pages/TradesPage'
+import { NotFoundPage } from '@/app/NotFoundPage'
+
+const loadingPage = <main className="p-8" role="status">Loading?</main>
 
 export const router =
   createBrowserRouter([
     {
       path: '/login',
-      element: <LoginPage />,
+      hydrateFallbackElement: loadingPage,
+      lazy: async () => ({ Component: (await import('@/features/auth/LoginPage')).LoginPage }),
     },
     {
-      element:
-        <RequireAuthentication />,
+      hydrateFallbackElement: loadingPage,
+      element: <RequireAuthentication />,
       children: [
         {
           path: '/',
@@ -38,47 +29,47 @@ export const router =
           children: [
             {
               path: '/overview',
-              element: <OverviewPage />,
+              lazy: async () => ({ Component: (await import('@/features/overview/OverviewPage')).OverviewPage }),
             },
             {
               path: '/bots',
-              element: <BotsPage />,
+              lazy: async () => ({ Component: (await import('@/features/bots/BotsPage')).BotsPage }),
             },
             {
               path: '/bots/:botName',
-              element: <BotDetailsPage />,
+              lazy: async () => ({ Component: (await import('@/features/bots/BotDetailsPage')).BotDetailsPage }),
             },
             {
               path: '/signals',
-              element: <SignalsPage />,
+              lazy: async () => ({ Component: (await import('@/features/history/SignalsPage')).SignalsPage }),
             },
             {
               path: '/positions',
-              element: <PositionsPage />,
+              lazy: async () => ({ Component: (await import('@/features/history/PositionsPage')).PositionsPage }),
             },
             {
               path: '/trades',
-              element: <TradesPage />,
+              lazy: async () => ({ Component: (await import('@/features/history/TradesPage')).TradesPage }),
             },
             {
               path: '/analytics',
-              element: <AnalyticsPage />,
+              lazy: async () => ({ Component: (await import('@/features/analytics/AnalyticsPage')).AnalyticsPage }),
             },
             {
               path: '/backtests',
-              element: <BacktestsPage />,
+              lazy: async () => ({ Component: (await import('@/features/backtests/BacktestsPage')).BacktestsPage }),
             },
             {
               path: '/health',
-              element: <HealthPage />,
+              lazy: async () => ({ Component: (await import('@/features/operations/HealthPage')).HealthPage }),
             },
             {
               path: '/alerts',
-              element: <AlertsPage />,
+              lazy: async () => ({ Component: (await import('@/features/operations/AlertsPage')).AlertsPage }),
             },
             {
               path: '/audit',
-              element: <AuditPage />,
+              lazy: async () => ({ Component: (await import('@/features/operations/AuditPage')).AuditPage }),
             },
             {
               path: '*',

@@ -17,69 +17,69 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Infrastructure", "Infrastru
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Operations", "Operations", "{A2171AED-F1B5-55D2-BD93-C54ECA712690}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IndicatorServices", "src\IndicatorServices\IndicatorServices.csproj", "{8D3E5E76-B2DA-4829-9DFC-69193D7B113A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IndicatorServices", "src\Services\IndicatorServices\IndicatorServices.csproj", "{8D3E5E76-B2DA-4829-9DFC-69193D7B113A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketDataService", "src\MarketDataService\MarketDataService.csproj", "{EBE275F3-0F4C-44C8-A92F-38439E631A87}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MarketDataService", "src\Services\MarketDataService\MarketDataService.csproj", "{EBE275F3-0F4C-44C8-A92F-38439E631A87}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StrategyService", "src\StrategyService\StrategyService.csproj", "{AB8C955E-B8A6-4A3C-AEF9-52988D825B1B}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "StrategyService", "src\Services\StrategyService\StrategyService.csproj", "{AB8C955E-B8A6-4A3C-AEF9-52988D825B1B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Analytics", "src\TradingSystem.Analytics\TradingSystem.Analytics.csproj", "{52287676-9A1A-401F-933F-34A078B2F675}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Analytics", "src\Backtesting\TradingSystem.Analytics\TradingSystem.Analytics.csproj", "{52287676-9A1A-401F-933F-34A078B2F675}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Application", "src\TradingSystem.Application\TradingSystem.Application.csproj", "{5743A88D-F70A-496A-86D9-BA86C526A608}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Application", "src\Trading\TradingSystem.Application\TradingSystem.Application.csproj", "{5743A88D-F70A-496A-86D9-BA86C526A608}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Backtesting.Bots", "src\TradingSystem.Backtesting.Bots\TradingSystem.Backtesting.Bots.csproj", "{63EBB3F3-8A76-46E1-94F2-7871704DEAE1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Backtesting.Bots", "src\Backtesting\TradingSystem.Backtesting.Bots\TradingSystem.Backtesting.Bots.csproj", "{63EBB3F3-8A76-46E1-94F2-7871704DEAE1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Binance", "src\TradingSystem.Binance\TradingSystem.Binance.csproj", "{B2CC1C3D-CDEC-42A8-A939-5AD744A5D4B2}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Binance", "src\Infrastructure\TradingSystem.Binance\TradingSystem.Binance.csproj", "{B2CC1C3D-CDEC-42A8-A939-5AD744A5D4B2}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.BotRuntime", "src\TradingSystem.BotRuntime\TradingSystem.BotRuntime.csproj", "{89A25C32-EC4F-4E22-8E50-A7123C6D5620}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.BotRuntime", "src\Trading\TradingSystem.BotRuntime\TradingSystem.BotRuntime.csproj", "{89A25C32-EC4F-4E22-8E50-A7123C6D5620}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Contracts", "src\TradingSystem.Contracts\TradingSystem.Contracts.csproj", "{80AFC25A-FAB1-4DAF-8A0B-49491D2FA575}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Contracts", "src\Infrastructure\TradingSystem.Contracts\TradingSystem.Contracts.csproj", "{80AFC25A-FAB1-4DAF-8A0B-49491D2FA575}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Dashboard.Api", "src\TradingSystem.Dashboard.Api\TradingSystem.Dashboard.Api.csproj", "{CA9121AF-7502-46E1-8D52-2FF3E19B4DAC}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Dashboard.Api", "src\Dashboard\TradingSystem.Dashboard.Api\TradingSystem.Dashboard.Api.csproj", "{CA9121AF-7502-46E1-8D52-2FF3E19B4DAC}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Dashboard.Application", "src\TradingSystem.Dashboard.Application\TradingSystem.Dashboard.Application.csproj", "{1FE06E31-379F-4277-9492-5665322A589C}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Dashboard.Application", "src\Dashboard\TradingSystem.Dashboard.Application\TradingSystem.Dashboard.Application.csproj", "{1FE06E31-379F-4277-9492-5665322A589C}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Dashboard.Contracts", "src\TradingSystem.Dashboard.Contracts\TradingSystem.Dashboard.Contracts.csproj", "{EC383AEB-D647-4867-86B2-862C88A3DB0A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Dashboard.Contracts", "src\Dashboard\TradingSystem.Dashboard.Contracts\TradingSystem.Dashboard.Contracts.csproj", "{EC383AEB-D647-4867-86B2-862C88A3DB0A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Domain", "src\TradingSystem.Domain\TradingSystem.Domain.csproj", "{13382082-E210-4C4A-8CA4-611D514CF0A8}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Domain", "src\Trading\TradingSystem.Domain\TradingSystem.Domain.csproj", "{13382082-E210-4C4A-8CA4-611D514CF0A8}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.EventStore", "src\TradingSystem.EventStore\TradingSystem.EventStore.csproj", "{B43C8F14-E0A3-46CD-8C49-AAAD2023BE58}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.EventStore", "src\Infrastructure\TradingSystem.EventStore\TradingSystem.EventStore.csproj", "{B43C8F14-E0A3-46CD-8C49-AAAD2023BE58}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Indicators", "src\TradingSystem.Indicators\TradingSystem.Indicators.csproj", "{884D6A73-3442-4AEC-9B73-0BFA720FA6A1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Indicators", "src\Strategies\TradingSystem.Indicators\TradingSystem.Indicators.csproj", "{884D6A73-3442-4AEC-9B73-0BFA720FA6A1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Infrastructure", "src\TradingSystem.Infrastructure\TradingSystem.Infrastructure.csproj", "{FF5E0755-1339-4C6E-A127-C62E4214A5B3}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Infrastructure", "src\Infrastructure\TradingSystem.Infrastructure\TradingSystem.Infrastructure.csproj", "{FF5E0755-1339-4C6E-A127-C62E4214A5B3}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.JobOrchestration", "src\TradingSystem.JobOrchestration\TradingSystem.JobOrchestration.csproj", "{C4F80943-CB67-46C5-9C96-C644E6FF0935}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.JobOrchestration", "src\Backtesting\TradingSystem.JobOrchestration\TradingSystem.JobOrchestration.csproj", "{C4F80943-CB67-46C5-9C96-C644E6FF0935}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Jobs.Worker", "src\TradingSystem.Jobs.Worker\TradingSystem.Jobs.Worker.csproj", "{6386DD5D-CD82-4689-8E25-5295A0CBEE04}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Jobs.Worker", "src\Backtesting\TradingSystem.Jobs.Worker\TradingSystem.Jobs.Worker.csproj", "{6386DD5D-CD82-4689-8E25-5295A0CBEE04}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Observability", "src\TradingSystem.Observability\TradingSystem.Observability.csproj", "{14357BC7-0C6D-47C3-81C1-CB24785B5787}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Observability", "src\Operations\TradingSystem.Observability\TradingSystem.Observability.csproj", "{14357BC7-0C6D-47C3-81C1-CB24785B5787}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Operations", "src\TradingSystem.Operations\TradingSystem.Operations.csproj", "{B13542FD-A2BD-4679-A395-06879DA1141A}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Operations", "src\Operations\TradingSystem.Operations\TradingSystem.Operations.csproj", "{B13542FD-A2BD-4679-A395-06879DA1141A}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Persistence.PostgreSql", "src\TradingSystem.Persistence.PostgreSql\TradingSystem.Persistence.PostgreSql.csproj", "{7CCD59AB-4D91-4DC7-9CE4-D97976BED536}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Persistence.PostgreSql", "src\Infrastructure\TradingSystem.Persistence.PostgreSql\TradingSystem.Persistence.PostgreSql.csproj", "{7CCD59AB-4D91-4DC7-9CE4-D97976BED536}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Reconciliation", "src\TradingSystem.Reconciliation\TradingSystem.Reconciliation.csproj", "{2E06BC80-4DB7-481B-9C39-2C8405B8F2BB}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Reconciliation", "src\Operations\TradingSystem.Reconciliation\TradingSystem.Reconciliation.csproj", "{2E06BC80-4DB7-481B-9C39-2C8405B8F2BB}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Redis", "src\TradingSystem.Redis\TradingSystem.Redis.csproj", "{A36C6789-2E9A-488A-A284-098E2C0EF729}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Redis", "src\Infrastructure\TradingSystem.Redis\TradingSystem.Redis.csproj", "{A36C6789-2E9A-488A-A284-098E2C0EF729}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.RiskManagement", "src\TradingSystem.RiskManagement\TradingSystem.RiskManagement.csproj", "{E4D6DF41-E2E9-4662-B6BF-4562D0377CDF}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.RiskManagement", "src\Trading\TradingSystem.RiskManagement\TradingSystem.RiskManagement.csproj", "{E4D6DF41-E2E9-4662-B6BF-4562D0377CDF}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Signals", "src\TradingSystem.Signals\TradingSystem.Signals.csproj", "{44C698BB-5D46-47F7-B88A-5901094183C9}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Signals", "src\Strategies\TradingSystem.Signals\TradingSystem.Signals.csproj", "{44C698BB-5D46-47F7-B88A-5901094183C9}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Strategies", "src\TradingSystem.Strategies\TradingSystem.Strategies.csproj", "{A185313D-20FB-4994-AD2B-C003C905BB31}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Strategies", "src\Strategies\TradingSystem.Strategies\TradingSystem.Strategies.csproj", "{A185313D-20FB-4994-AD2B-C003C905BB31}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.StrategyPlugins", "src\TradingSystem.StrategyPlugins\TradingSystem.StrategyPlugins.csproj", "{3E869308-FE35-4E12-A7B1-7D06C323066E}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.StrategyPlugins", "src\Strategies\TradingSystem.StrategyPlugins\TradingSystem.StrategyPlugins.csproj", "{3E869308-FE35-4E12-A7B1-7D06C323066E}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UserStreamService", "src\UserStreamService\UserStreamService.csproj", "{AD06DEE0-47E9-4256-B74B-55411146B4D7}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "UserStreamService", "src\Services\UserStreamService\UserStreamService.csproj", "{AD06DEE0-47E9-4256-B74B-55411146B4D7}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.HistoricalDatabase", "src\TradingSystem.HistoricalDatabase\TradingSystem.HistoricalDatabase.csproj", "{AB71B2D7-3644-4F76-B566-5167CEF6E967}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.HistoricalDatabase", "src\Infrastructure\TradingSystem.HistoricalDatabase\TradingSystem.HistoricalDatabase.csproj", "{AB71B2D7-3644-4F76-B566-5167CEF6E967}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.PortfolioManagement", "src\TradingSystem.PortfolioManagement\TradingSystem.PortfolioManagement.csproj", "{969D4FCC-362F-43CF-9BEF-EE3ADDDEFCD1}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.PortfolioManagement", "src\Trading\TradingSystem.PortfolioManagement\TradingSystem.PortfolioManagement.csproj", "{969D4FCC-362F-43CF-9BEF-EE3ADDDEFCD1}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Prometheus", "src\TradingSystem.Prometheus\TradingSystem.Prometheus.csproj", "{340A3BF1-FA5C-4CD1-8B46-DBFB25CF8D57}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingSystem.Prometheus", "src\Operations\TradingSystem.Prometheus\TradingSystem.Prometheus.csproj", "{340A3BF1-FA5C-4CD1-8B46-DBFB25CF8D57}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingViewWebhookService", "src\TradingViewWebhookService\TradingViewWebhookService.csproj", "{A386070E-412A-487F-B84E-F6D91607ED39}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "TradingViewWebhookService", "src\Services\TradingViewWebhookService\TradingViewWebhookService.csproj", "{A386070E-412A-487F-B84E-F6D91607ED39}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

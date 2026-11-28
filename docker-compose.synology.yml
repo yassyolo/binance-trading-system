@@ -58,7 +58,7 @@ services:
     <<: *worker-common
     build:
       context: .
-      dockerfile: src/MarketDataService/Dockerfile
+      dockerfile: src/Services/MarketDataService/Dockerfile
     environment:
       <<: *trading-env
       MarketData__BinanceWebSocketBaseUrl: wss://fstream.binance.com/market/stream
@@ -72,7 +72,7 @@ services:
     <<: *worker-common
     build:
       context: .
-      dockerfile: src/IndicatorServices/Dockerfile
+      dockerfile: src/Services/IndicatorServices/Dockerfile
     environment:
       <<: *trading-env
       BinanceFutures__BaseUrl: ${BINANCE_FUTURES_BASE_URL}
@@ -89,7 +89,7 @@ services:
     <<: *worker-common
     build:
       context: .
-      dockerfile: src/StrategyService/Dockerfile
+      dockerfile: src/Services/StrategyService/Dockerfile
     environment:
       <<: *trading-env  
       Reconciliation__AutoHealStaleLocalPositions: "true"
@@ -115,7 +115,7 @@ services:
     <<: *worker-common
     build:
       context: .
-      dockerfile: src/UserStreamService/Dockerfile
+      dockerfile: src/Services/UserStreamService/Dockerfile
     environment:
       <<: *trading-env
       BinanceFutures__BaseUrl: ${BINANCE_FUTURES_BASE_URL}
@@ -135,7 +135,7 @@ services:
     <<: *worker-common
     build:
       context: .
-      dockerfile: src/TradingSystem.Jobs.Worker/Dockerfile
+      dockerfile: src/Backtesting/TradingSystem.Jobs.Worker/Dockerfile
     environment:
       <<: *trading-env
       ConnectionStrings__TradingHistory: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
@@ -150,7 +150,7 @@ services:
     init: true
     build:
       context: .
-      dockerfile: src/TradingSystem.Dashboard.Api/Dockerfile
+      dockerfile: src/Dashboard/TradingSystem.Dashboard.Api/Dockerfile
     environment:
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://+:8080
@@ -197,7 +197,7 @@ services:
     init: true
     build:
       context: .
-      dockerfile: src/TradingViewWebhookService/Dockerfile
+      dockerfile: src/Services/TradingViewWebhookService/Dockerfile
     environment:
       TradingView__Bots__BOT8011__Enabled: "true"
       TradingView__Bots__BOT8011__Symbol: "BTCUSDC"

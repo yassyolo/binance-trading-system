@@ -22,38 +22,9 @@ export interface EquityPointDto {
   drawdownPercent: number
 }
 
-export interface PriceCandleDto {
-  openTimeUtc: string
-  open: number
-  high: number
-  low: number
-  close: number
-  volume: number
-}
-
-export interface ChartMarkerDto {
-  timeUtc: string
-  kind: string
-  side: string
-  price: number
-  label: string | null
-}
-
-export interface PriceChartDto {
-  candles: PriceCandleDto[]
-  markers: ChartMarkerDto[]
-}
-
 export interface AnalyticsFilter {
   botName?: string
   symbol?: string
   fromUtc?: string
   toUtc?: string
-}
-
-export interface PriceChartFilter {
-  symbol: string
-  interval: string
-  fromUtc: string
-  toUtc: string
 }

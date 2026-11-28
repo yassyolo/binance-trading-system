@@ -1,0 +1,4 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+	<PropertyGroup>
+		<TargetFramework>net9.0</TargetFramework>
+	</PropertyGroup><ItemGroup><ProjectReference Include="..\..\Trading\TradingSystem.Domain\TradingSystem.Domain.csproj" /></ItemGroup></Project>
