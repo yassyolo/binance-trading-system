@@ -1,11 +1,6 @@
 import type { BotCommandStatus, BotCommandType, TradingEnvironment } from '@/types/bots'
 import type { StatusTone } from '@/components/ui/StatusBadge'
 
-export const tradingEnvironmentValues = {
-  Demo: 0,
-  Production: 1,
-} as const
-
 export const botCommandValues = {
   Start: 0,
   Stop: 1,
@@ -45,18 +40,6 @@ export function environmentLabel(value: TradingEnvironment) {
         : `Unknown (${value})`
 
   return value
-}
-
-export function environmentValue(value: TradingEnvironment) {
-  if (typeof value === 'number')
-    return value
-
-  switch (value.toLowerCase()) {
-    case 'production':
-      return tradingEnvironmentValues.Production
-    default:
-      return tradingEnvironmentValues.Demo
-  }
 }
 
 export function commandLabel(value: BotCommandType) {

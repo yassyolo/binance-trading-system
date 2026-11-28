@@ -5,12 +5,8 @@ import {
   getBotCommands,
   getBots,
   sendBotCommand,
-  updateBotConfiguration,
 } from '@/features/bots/bots.api'
-import type {
-  BotCommandRequest,
-  UpdateBotConfigurationRequest,
-} from '@/types/bots'
+import type { BotCommandRequest } from '@/types/bots'
 
 export const botsQueryKey = ['dashboard', 'bots'] as const
 
@@ -43,19 +39,6 @@ export function useBotCommands(botName: string) {
     queryFn: ({ signal }) => getBotCommands(botName, 25, signal),
     enabled: Boolean(botName),
     refetchInterval: 5_000,
-  })
-}
-
-export function useUpdateBotConfiguration(botName: string) {
-  const queryClient = useQueryClient()
-
-  return useMutation({
-    mutationFn: (request: UpdateBotConfigurationRequest) =>
-      updateBotConfiguration(botName, request),
-    onSuccess: async (updated) => {
-      queryClient.setQueryData(botQueryKey(botName), updated)
-      await queryClient.invalidateQueries({ queryKey: botsQueryKey })
-    },
   })
 }
 

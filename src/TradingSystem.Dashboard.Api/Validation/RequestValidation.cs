@@ -9,31 +9,6 @@ public static class RequestValidation
 {
     private static readonly HashSet<string> AllowedIntervals = new(["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d"], StringComparer.OrdinalIgnoreCase);
 
-    public static void Validate(UpdateBotConfigurationRequest request)
-    {
-        var errors = NewErrors();
-
-        Positive(errors, nameof(request.ExpectedVersion), request.ExpectedVersion);
-        if (!Enum.IsDefined(request.Environment))
-            Add(errors, nameof(request.Environment), "Unsupported trading environment.");
-
-        Required(errors, nameof(request.StrategyType), request.StrategyType, 128);
-        Symbol(errors, request.Symbol);
-        Required(errors, nameof(request.SignalSource), request.SignalSource, 64);
-        Positive(errors, nameof(request.Quantity), request.Quantity);
-        Range(errors, nameof(request.Leverage), request.Leverage, 1, 125);
-        PositiveWhenPresent(errors, nameof(request.PriceDistance), request.PriceDistance);
-        PositiveWhenPresent(errors, nameof(request.ProfitDistance), request.ProfitDistance);
-
-        if (request.OrderSideLimit is <= 0 or > 100)
-            Add(errors, nameof(request.OrderSideLimit), "OrderSideLimit must be between 1 and 100.");
-
-        Range(errors, nameof(request.CooldownSeconds), request.CooldownSeconds, 0, 86_400);
-        Required(errors, nameof(request.Reason), request.Reason, 500);
-
-        Throw(errors);
-    }
-
     public static void Validate(BotCommandRequest request)
     {
         var errors = NewErrors();
@@ -141,25 +116,7 @@ public static class RequestValidation
             Add(errors, name, $"{name} must be greater than zero.");
     }
 
-    private static void Positive(Dictionary<string, List<string>> errors, string name, long value)
-    {
-        if (value <= 0)
-            Add(errors, name, $"{name} must be greater than zero.");
-    }
-
-    private static void PositiveWhenPresent(Dictionary<string, List<string>> errors, string name, decimal? value)
-    {
-        if (value.HasValue && value.Value <= 0)
-            Add(errors, name, $"{name} must be greater than zero.");
-    }
-
     private static void Range(Dictionary<string, List<string>> errors, string name, decimal value, decimal min, decimal max)
-    {
-        if (value < min || value > max)
-            Add(errors, name, $"{name} must be between {min} and {max}.");
-    }
-
-    private static void Range(Dictionary<string, List<string>> errors, string name, int value, int min, int max)
     {
         if (value < min || value > max)
             Add(errors, name, $"{name} must be between {min} and {max}.");

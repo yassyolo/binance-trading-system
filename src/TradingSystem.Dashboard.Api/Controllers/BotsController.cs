@@ -1,7 +1,6 @@
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using TradingSystem.Dashboard.Api.Exceptions;
 using TradingSystem.Dashboard.Api.Validation;
 using TradingSystem.Dashboard.Application.Contracts;
 using TradingSystem.Dashboard.Contracts.Models.Bots;
@@ -35,26 +34,6 @@ public sealed class BotsController(
         var result = await configStore.GetAsync(botName, ct);
 
         return Ok(result);
-    }
-
-    [HttpPut("{botName}/configuration")]
-    [Authorize(Policy = "Operator")]
-    [EnableRateLimiting("write")]
-    public async Task<IActionResult> UpdateConfigurationAsync(string botName, UpdateBotConfigurationRequest request, CancellationToken ct)
-    {
-        RequestValidation.ValidateBotName(botName);
-        RequestValidation.Validate(request);
-
-        try
-        {
-            var result = await configStore.UpdateAsync(botName, request, DashboardUserName, ct);
-
-            return Ok(result);
-        }
-        catch (InvalidOperationException ex)
-        {
-            throw new ApiConflictException(ex.Message);
-        }
     }
 
     [HttpPost("{botName}/commands")]

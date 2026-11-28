@@ -41,23 +41,6 @@ export interface BotConfigurationDto {
   restartRequired: boolean
 }
 
-export interface UpdateBotConfigurationRequest {
-  expectedVersion: number
-  strategyType: string
-  symbol: string
-  environment: number
-  signalSource: string
-  enableLong: boolean
-  enableShort: boolean
-  quantity: number
-  leverage: number
-  priceDistance: number | null
-  profitDistance: number | null
-  orderSideLimit: number | null
-  cooldownSeconds: number
-  reason: string
-}
-
 export interface BotCommandRequest {
   command: number
   reason: string

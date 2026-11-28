@@ -1,6 +1,6 @@
 import { createRequestId } from '@/api/request-id'
 import { apiRequest } from '@/api/api-client'
-import type { BotCommandDto, BotCommandRequest, BotConfigurationDto, UpdateBotConfigurationRequest} from '@/types/bots'
+import type { BotCommandDto, BotCommandRequest, BotConfigurationDto } from '@/types/bots'
 
 export function getBots(signal?: AbortSignal) {
   return apiRequest<BotConfigurationDto[]>('/bots', { method: 'GET', signal })
@@ -8,10 +8,6 @@ export function getBots(signal?: AbortSignal) {
 
 export function getBot(botName: string, signal?: AbortSignal) {
   return apiRequest<BotConfigurationDto | null>(`/bots/${encodeURIComponent(botName)}`, { method: 'GET', signal})
-}
-
-export function updateBotConfiguration(botName: string, request: UpdateBotConfigurationRequest) {
-  return apiRequest<BotConfigurationDto>(`/bots/${encodeURIComponent(botName)}/configuration`, { method: 'PUT', body: JSON.stringify(request)})
 }
 
 export function sendBotCommand(botName: string, request: BotCommandRequest) {

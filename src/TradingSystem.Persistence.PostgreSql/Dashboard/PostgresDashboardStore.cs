@@ -576,56 +576,6 @@ public sealed class PostgresDashboardStore(
     public async Task<BotConfigurationDto?> GetAsync(string botName, CancellationToken ct)
         => (await GetAllAsync(ct)).FirstOrDefault(x => x.BotName.Equals(botName, StringComparison.OrdinalIgnoreCase));
 
-    public async Task<BotConfigurationDto> UpdateAsync(string bot, UpdateBotConfigurationRequest request, string user, CancellationToken ct)
-    {
-        DashboardValidation.Validate(request);
-
-        await using var command = await factory.OpenAsync(ct);
-
-        var row = await command.QuerySingleOrDefaultAsync<BotConfigurationDto>(
-            new CommandDefinition("update trading_dashboard.bot_configurations " +
-            "set strategy_type = @StrategyType, " +
-            "symbol = @Symbol, " +
-            "environment = @Environment, " +
-            "signal_source = @SignalSource, " +
-            "enable_long = @EnableLong, " +
-            "enable_short = @EnableShort, " +
-            "quantity = @Quantity, " +
-            "leverage = @Leverage, " +
-            "price_distance = @PriceDistance, " +
-            "profit_distance = @ProfitDistance, " +
-            "order_side_limit = @OrderSideLimit, " +
-            "cooldown_seconds = @CooldownSeconds, " +
-            "version = version+1, " +
-            "updated_at_utc = now(), " +
-            "updated_by = @user, " +
-            "restart_required = (environment<>@Environment) " +
-            "where bot_name = @bot " +
-            "and version = @ExpectedVersion " +
-            "returning bot_name BotName, strategy_type StrategyType, symbol Symbol, environment Environment, signal_source SignalSource, enable_long EnableLong, enable_short EnableShort, quantity Quantity, leverage Leverage, price_distance PriceDistance, profit_distance ProfitDistance, order_side_limit OrderSideLimit, cooldown_seconds CooldownSeconds, version Version, updated_at_utc UpdatedAtUtc, updated_by UpdatedBy, restart_required RestartRequired",
-            new
-            {
-                bot,
-                user,
-                request.StrategyType,
-                request.Symbol,
-                Environment = request.Environment.ToString(),
-                request.SignalSource,
-                request.EnableLong,
-                request.EnableShort,
-                request.Quantity,
-                request.Leverage,
-                request.PriceDistance,
-                request.ProfitDistance,
-                request.OrderSideLimit,
-                request.CooldownSeconds,
-                request.ExpectedVersion
-            },
-            cancellationToken: ct));
-
-        return row ?? throw new InvalidOperationException("Configuration was changed by another user or bot was not found.");
-    }
-
     public async Task<BotCommandDto> EnqueueAsync(string bot, BotCommandRequest request, string user, CancellationToken ct)
     {
         DashboardValidation.Validate(request);

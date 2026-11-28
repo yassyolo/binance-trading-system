@@ -7,12 +7,6 @@ export const knownBots = [
   'BOT8016',
 ] as const
 
-export const strategyTypeOptions = [
-  'ProtectedStop3',
-  'TpOnlyGrid',
-  'AlligatorMultiTimeframe',
-] as const
-
 export const signalSourceOptions = [
   'Internal',
   'TradingView',

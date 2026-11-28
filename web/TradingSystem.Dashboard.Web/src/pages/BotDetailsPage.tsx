@@ -4,7 +4,6 @@ import { ApiError } from '@/api/api-error'
 import { PageHeader } from '@/components/layout/PageHeader'
 import { BotCommandHistory } from '@/features/bots/BotCommandHistory'
 import { BotCommandPanel } from '@/features/bots/BotCommandPanel'
-import { BotConfigurationForm } from '@/features/bots/BotConfigurationForm'
 import { environmentLabel } from '@/features/bots/bot-enums'
 import { utcDate } from '@/lib/formatters'
 import { useBot } from '@/features/bots/bots.queries'
@@ -96,10 +95,6 @@ export function BotDetailsPage() {
 
         <PageSection title="Runtime controls" description="State-changing commands are persisted and processed asynchronously.">
           <BotCommandPanel botName={bot.botName} />
-        </PageSection>
-
-        <PageSection title="Configuration">
-          <BotConfigurationForm key={bot.botName} configuration={bot} />
         </PageSection>
 
         <PageSection title="Command history">
