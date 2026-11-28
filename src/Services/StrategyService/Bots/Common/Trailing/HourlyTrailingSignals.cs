@@ -23,6 +23,7 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
     public abstract string StrategyVersion { get; }
     public abstract string SignalSource { get; }
     public abstract PositionMode Mode { get; }
+    public virtual decimal? InitialRiskBudget => null;
     protected abstract string EntryReason { get; }
     protected abstract TrailingEntry? FindEntry(MarketCandle[] history, DateTime end, CancellationToken ct);
 

@@ -8,5 +8,6 @@ public enum PositionMode
     Stop3 = 4,
     Hedge = 5,
     VolatilityCompression = 6,
-    NarrowRange = 7
+    NarrowRange = 7,
+    BollingerAdx = 8
 }

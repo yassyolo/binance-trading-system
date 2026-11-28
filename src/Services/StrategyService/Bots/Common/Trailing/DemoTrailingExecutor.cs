@@ -41,6 +41,7 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
     where TLegacyExecutor : class, IBotTradeExecutor
     where TLegacyEvents : class, IBotOrderEventHandler
 {
+    private static readonly string[] TrailingBots = ["BOT8012", "BOT8013", "BOT8014"];
     private static readonly TimeSpan Cooldown = TimeSpan.FromHours(2);
     private static readonly TimeSpan MaximumHold = TimeSpan.FromDays(7);
     public string BotName => signals.BotName;
@@ -69,11 +70,15 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
         if (known.Any(p => !p.Closed || p.ClosedAtUtc is { } closedAt && clock.UtcNow - closedAt < Cooldown))
             return TradeExecutionResult.Failure($"{BotName} has a position, unresolved entry or active exit cooldown.");
 
-        var peerBot = BotName.Equals("BOT8012", StringComparison.OrdinalIgnoreCase) ? "BOT8013" : "BOT8012";
-        var peerPositions = await positions.GetAllAsync(peerBot, ct);
-        if (peerPositions.Any(position => !position.Closed
-            && position.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase)))
-            return TradeExecutionResult.Failure($"{peerBot} already has a BTCUSDC position or an unresolved entry.");
+        foreach (var peerBot in TrailingBots)
+        {
+            if (BotName.Equals(peerBot, StringComparison.OrdinalIgnoreCase))
+                continue;
+            var peerPositions = await positions.GetAllAsync(peerBot, ct);
+            if (peerPositions.Any(position => !position.Closed
+                && position.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase)))
+                return TradeExecutionResult.Failure($"{peerBot} already has a BTCUSDC position or an unresolved entry.");
+        }
 
         var (_, entry) = await signals.ReadHourAsync(ct);
         if (entry is null || entry.Side != side || clock.UtcNow - entry.End > TimeSpan.FromMinutes(1))
@@ -86,9 +91,23 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
             return TradeExecutionResult.Failure("The trailing strategy requires exclusive, flat BTCUSDC exposure on the Demo account.");
 
         var filters = await exchangeInfo.GetFiltersAsync(signals.Symbol, ct);
-        var quantity = await exchangeInfo.RoundQuantityAsync(signals.Symbol, configuration.Quantity, ct);
-        if (quantity <= 0 || entry.StopDistance <= filters.TickSize)
-            return TradeExecutionResult.Failure("Quantity or stop distance is below the exchange increment.");
+        if (entry.StopDistance <= filters.TickSize)
+            return TradeExecutionResult.Failure("Stop distance is below the exchange increment.");
+
+        var requestedQuantity = configuration.Quantity;
+        decimal? markPrice = null;
+        if (signals.InitialRiskBudget is { } budget)
+        {
+            markPrice = await orders.GetMarkPriceAsync(symbol, ct);
+            if (markPrice <= 0 || filters.MinNotional <= 0)
+                return TradeExecutionResult.Failure("Could not verify the mark price or minimum order value.");
+
+            requestedQuantity = InitialStopRisk.LimitQuantity(requestedQuantity, budget, entry.StopDistance, filters.TickSize, markPrice.Value);
+        }
+
+        var quantity = await exchangeInfo.RoundQuantityAsync(signals.Symbol, requestedQuantity, ct);
+        if (quantity <= 0 || (markPrice is { } mark && mark * quantity < filters.MinNotional))
+            return TradeExecutionResult.Failure("Order is below the exchange minimum after applying the risk budget.");
 
         var id = BinanceClientOrderId.NewShortId();
         var parentId = BinanceClientOrderId.Create(BotName, "P", id);

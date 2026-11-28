@@ -29,5 +29,9 @@ public sealed class Bot8014Options : IBinanceTradingConfiguration, ITpOnlyGridBo
     
     public bool EnableShort { get; set; } = true;
     
+    public bool EnableBollingerAdxDemo { get; set; }
+
+    public decimal MaxInitialRiskUsdc { get; set; } = 5m;
+
     public bool EnableHealing { get; set; } = true;
 }

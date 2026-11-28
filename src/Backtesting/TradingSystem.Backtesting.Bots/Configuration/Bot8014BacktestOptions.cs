@@ -9,6 +9,8 @@ public sealed record Bot8014BacktestOptions : ITpOnlyGridBacktestOptions
 
     public string EntryMode { get; init; } = GridMode;
 
+    public decimal MaxInitialRiskUsdc { get; init; } = 5m;
+
     public string BotName{ get; init; } = "BOT8014";
     
     public string Symbol{ get; init; } = "BTCUSDC";

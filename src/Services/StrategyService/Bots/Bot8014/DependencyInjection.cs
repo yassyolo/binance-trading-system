@@ -1,5 +1,7 @@
 ﻿using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8014.BollingerAdx;
 using StrategyService.Bots.Bot8014.Configuration;
+using StrategyService.Bots.Common.Trailing;
 using StrategyService.Bots.Common.TpOnlyGrid;
 using TradingSystem.Application.Execution.Contracts;
 using TradingSystem.Application.Healing.Contracts;
@@ -27,12 +29,19 @@ public static class DependencyInjection
 
         services.AddSingleton<TpOnlyTakeProfitRepairService>();
 
-        services.AddSingleton<ITradingStrategy, Bot8014Strategy>();
-        services.AddSingleton<IBotTradeExecutor, Bot8014TradeExecutor>();
         services.AddSingleton<IBotActivePositionProvider, Bot8014ActivePositionProvider>();
-        services.AddSingleton<IBotOrderEventHandler, Bot8014OrderEventHandler>();
         services.AddSingleton<IBotHealingService, Bot8014HealingService>();
-        services.AddSingleton<ITradingSignalGenerator, Bot8014SignalGenerator>();
+        if (configuration.GetValue<bool>($"{Bot8014Options.SectionName}:EnableBollingerAdxDemo"))
+        {
+            services.AddDemoTrailingBot<Bot8014BollingerAdxSignals, Bot8014TradeExecutor, Bot8014OrderEventHandler>("BOT8014");
+        }
+        else
+        {
+            services.AddSingleton<ITradingStrategy, Bot8014Strategy>();
+            services.AddSingleton<IBotTradeExecutor, Bot8014TradeExecutor>();
+            services.AddSingleton<IBotOrderEventHandler, Bot8014OrderEventHandler>();
+            services.AddSingleton<ITradingSignalGenerator, Bot8014SignalGenerator>();
+        }
 
         return services;
     }

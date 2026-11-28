@@ -12,7 +12,8 @@ public sealed class Bot8014BacktestEngine(TpOnlyGridBacktestEngine tpOnlyGridEng
         if (string.Equals(options.EntryMode, Bot8014BacktestOptions.BollingerAdxMode, StringComparison.OrdinalIgnoreCase))
         {
             BitcoinBacktestMarket.Validate(candles, options.Symbol);
-            return SinglePositionTrailingBacktest.Run(candles, options, Bot8014BollingerAdx.FindEntries, ct);
+            return SinglePositionTrailingBacktest.Run(candles, options, Bot8014BollingerAdx.FindEntries, ct,
+                initialRiskBudget: options.MaxInitialRiskUsdc == 0 ? null : options.MaxInitialRiskUsdc, minimumNotional: 100m);
         }
 
         if (!string.Equals(options.EntryMode, Bot8014BacktestOptions.GridMode, StringComparison.OrdinalIgnoreCase))

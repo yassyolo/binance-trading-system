@@ -172,6 +172,7 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
         var filters = symbolElement.GetProperty("filters").EnumerateArray().ToArray();
         var priceFilter = filters.FirstOrDefault(e => StringValue(e, "filterType") == "PRICE_FILTER");
         var lotSizeFilter = filters.FirstOrDefault(e => StringValue(e, "filterType") == "LOT_SIZE");
+        var notionalFilter = filters.FirstOrDefault(e => StringValue(e, "filterType") == "MIN_NOTIONAL");
 
         if (priceFilter.ValueKind == JsonValueKind.Undefined || lotSizeFilter.ValueKind == JsonValueKind.Undefined)
             throw new InvalidOperationException($"Required exchange filters are missing for symbol '{normalizedSymbol}'.");
@@ -180,7 +181,8 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
         {
             TickSize = NumberValue(priceFilter, "tickSize"),
             StepSize = NumberValue(lotSizeFilter, "stepSize"),
-            MinQuantity = NumberValue(lotSizeFilter, "minQty")
+            MinQuantity = NumberValue(lotSizeFilter, "minQty"),
+            MinNotional = notionalFilter.ValueKind == JsonValueKind.Undefined ? 0 : NumberValue(notionalFilter, "notional")
         };
     }
 

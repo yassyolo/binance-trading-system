@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using TradingSystem.Domain.MarketData;
 
 namespace StrategyService.Bots.Bot8014.Configuration;
 
@@ -14,6 +15,14 @@ public sealed class Bot8014OptionsValidator : IValidateOptions<Bot8014Options>
         if(string.IsNullOrWhiteSpace(options.Symbol))
             e.Add("Symbol is required.");
         
+        if (options.EnableBollingerAdxDemo)
+        {
+            if (options.MaxInitialRiskUsdc <= 0)
+                e.Add("MaxInitialRiskUsdc must be positive for Bollinger ADX Demo.");
+            if (!string.Equals(options.Symbol, BotMarketRestrictions.BitcoinUsdc, StringComparison.OrdinalIgnoreCase))
+                e.Add("Bollinger ADX Demo requires BTCUSDC.");
+        }
+
         if(options.Quantity <= 0)
             e.Add("Quantity must be positive.");
         

@@ -35,7 +35,7 @@ export function backtestParameterSuggestions(botName: string): ParameterSuggesti
     case 'BOT8013':
       return [{ name: 'EntryMode', defaultValue: 'NarrowRange' }, ...tpOnlyGridParameters]
     case 'BOT8014':
-      return [{ name: 'EntryMode', defaultValue: 'BollingerAdx' }, ...tpOnlyGridParameters]
+      return [{ name: 'EntryMode', defaultValue: 'BollingerAdx' }, { name: 'MaxInitialRiskUsdc', defaultValue: '5' }, ...tpOnlyGridParameters]
     default:
       return []
   }
