@@ -68,9 +68,20 @@ public sealed class BacktestExecutionService(
                 SlippageBasisPoints = request.SlippagePercent * 100m
             }, parameters)
             : null;
+        var bot8013Options = botName == "BOT8013"
+            ? ApplyOptions(new Bot8013BacktestOptions
+            {
+                Symbol = symbol,
+                InitialBalance = request.InitialBalance,
+                EntryFeeRate = request.CommissionPercent / 100m,
+                ExitFeeRate = request.CommissionPercent / 100m,
+                SlippageBasisPoints = request.SlippagePercent * 100m
+            }, parameters)
+            : null;
         var compression = string.Equals(bot8012Options?.EntryMode, Bot8012BacktestOptions.CompressionMode, StringComparison.OrdinalIgnoreCase);
+        var narrowRange = string.Equals(bot8013Options?.EntryMode, Bot8013BacktestOptions.NarrowRangeMode, StringComparison.OrdinalIgnoreCase);
         IReadOnlyList<HistoricalBotSignal> signals = [];
-        if (botName != "BOT8016" && !compression)
+        if (botName != "BOT8016" && !compression && !narrowRange)
         {
             signals = await historicalSignalStore.LoadAsync(botName, symbol, fromUtc, toUtc, ct);
             if (signals.Count == 0)
@@ -106,20 +117,8 @@ public sealed class BacktestExecutionService(
                 ct),
 
             "BOT8013" => await SaveAsync(
-                Get<Bot8013BacktestEngine>().Run(
-                    candles,
-                    signals,
-                    ApplyOptions(
-                        new Bot8013BacktestOptions
-                        {
-                            Symbol = symbol,
-                            InitialBalance = request.InitialBalance,
-                            EntryFeeRate = request.CommissionPercent / 100m,
-                            ExitFeeRate = request.CommissionPercent / 100m,
-                            SlippageBasisPoints = request.SlippagePercent * 100m
-                        },
-                        parameters)),
-                "1.0.0",
+                Get<Bot8013BacktestEngine>().Run(candles, signals, bot8013Options!, ct),
+                narrowRange ? "narrow-range-backtest-v1" : "1.0.0",
                 interval,
                 ct),
 

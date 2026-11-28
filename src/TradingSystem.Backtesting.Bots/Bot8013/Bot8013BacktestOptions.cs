@@ -5,6 +5,11 @@ namespace TradingSystem.Backtesting.Bots.Bot8013;
 
 public sealed record Bot8013BacktestOptions : ITpOnlyGridBacktestOptions
 {
+    public const string GridMode = "Grid";
+    public const string NarrowRangeMode = "NarrowRange";
+
+    public string EntryMode { get; init; } = GridMode;
+
     public string BotName{ get; init; } = "BOT8013";
     
     public string Symbol{ get; init; } = BotMarketRestrictions.BitcoinUsdc;

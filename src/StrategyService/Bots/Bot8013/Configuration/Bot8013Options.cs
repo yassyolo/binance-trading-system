@@ -30,5 +30,7 @@ public sealed class Bot8013Options : IBinanceTradingConfiguration, ITpOnlyGridBo
     
     public bool EnableShort { get; set; } = true;
     
+    public bool EnableNarrowRangeDemo { get; set; }
+
     public bool EnableHealing { get; set; } = true;
 }

@@ -10,7 +10,7 @@ using TradingSystem.Application.Positions.Contracts;
 using TradingSystem.Application.Strategies.Contracts;
 using TradingSystem.Binance.Startup;
 using TradingSystem.Signals.Abstractions;
-using TradingSystem.Signals.Configuration;
+using StrategyService.Bots.Common.Trailing;
 using TradingSystem.Strategies.Grid;
 
 namespace StrategyService.Bots.Bot8012;
@@ -34,20 +34,7 @@ public static class DependencyInjection
 
         if (config.GetValue<bool>($"{Bot8012Options.SectionName}:EnableCompressionDemo"))
         {
-            services.AddSingleton<Bot8012TradeExecutor>();
-            services.AddSingleton<Bot8012OrderEventHandler>();
-            services.AddSingleton<Bot8012CompressionSignals>();
-            services.AddSingleton<ITradingStrategy>(sp => sp.GetRequiredService<Bot8012CompressionSignals>());
-            services.AddSingleton<ITradingSignalGenerator>(sp => sp.GetRequiredService<Bot8012CompressionSignals>());
-            services.AddSingleton<Bot8012CompressionExecutor>();
-            services.AddSingleton<IBotTradeExecutor>(sp => sp.GetRequiredService<Bot8012CompressionExecutor>());
-            services.AddSingleton<IBotOrderEventHandler>(sp => sp.GetRequiredService<Bot8012CompressionExecutor>());
-            services.AddHostedService<Bot8012CompressionWorker>();
-            services.PostConfigure<SignalGenerationOptions>(settings =>
-            {
-                if (settings.Bots.TryGetValue("BOT8012", out var signalOptions))
-                    signalOptions.Interval = "1h";
-            });
+            services.AddDemoTrailingBot<Bot8012CompressionSignals, Bot8012TradeExecutor, Bot8012OrderEventHandler>("BOT8012");
         }
         else
         {

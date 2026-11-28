@@ -7,5 +7,6 @@ public enum PositionMode
     AdvancedProtection = 3,
     Stop3 = 4,
     Hedge = 5,
-    VolatilityCompression = 6
+    VolatilityCompression = 6,
+    NarrowRange = 7
 }

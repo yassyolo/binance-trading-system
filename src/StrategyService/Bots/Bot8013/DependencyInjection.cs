@@ -1,5 +1,7 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8013.Configuration;
+using StrategyService.Bots.Bot8013.NarrowRange;
+using StrategyService.Bots.Common.Trailing;
 using StrategyService.Bots.Common.TpOnlyGrid;
 using TradingSystem.Application.Execution.Contracts;
 using TradingSystem.Application.Healing.Contracts;
@@ -25,12 +27,20 @@ public static class DependencyInjection
 
         services.AddSingleton<TpOnlyTakeProfitRepairService>();
 
-        services.AddSingleton<ITradingStrategy, Bot8013Strategy>();
-        services.AddSingleton<IBotTradeExecutor, Bot8013TradeExecutor>();
         services.AddSingleton<IBotActivePositionProvider, Bot8013ActivePositionProvider>();
-        services.AddSingleton<IBotOrderEventHandler, Bot8013OrderEventHandler>();
         services.AddSingleton<IBotHealingService, Bot8013HealingService>();
-        services.AddSingleton<ITradingSignalGenerator, Bot8013SignalGenerator>();
+        if (configuration.GetValue<bool>($"{Bot8013Options.SectionName}:EnableNarrowRangeDemo"))
+        {
+            services.AddDemoTrailingBot<Bot8013NarrowRangeSignals, Bot8013TradeExecutor, Bot8013OrderEventHandler>("BOT8013");
+        }
+        else
+        {
+            services.AddSingleton<ITradingStrategy, Bot8013Strategy>();
+            services.AddSingleton<IBotTradeExecutor, Bot8013TradeExecutor>();
+            services.AddSingleton<IBotOrderEventHandler, Bot8013OrderEventHandler>();
+            services.AddSingleton<ITradingSignalGenerator, Bot8013SignalGenerator>();
+        }
+
         return services;
     }
 }

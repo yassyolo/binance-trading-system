@@ -1,9 +1,5 @@
-using StrategyService.Bots.Bot8012.Grid;
-using TradingSystem.Domain.MarketData;
-
 using System.Text.Json;
 using Microsoft.Extensions.Options;
-using StrategyService.Bots.Bot8012.Configuration;
 using StrategyService.Services;
 using TradingSystem.Application.Execution.Contracts;
 using TradingSystem.Application.Execution.Models;
@@ -20,18 +16,17 @@ using TradingSystem.Binance.Orders.Contracts;
 using TradingSystem.Binance.Orders.Models;
 using TradingSystem.BotRuntime.Configuration.Contracts;
 using TradingSystem.Domain.Enums;
+using TradingSystem.Domain.MarketData;
 using TradingSystem.Domain.Positions;
-using TradingSystem.Strategies.VolatilityCompression;
 
-namespace StrategyService.Bots.Bot8012.Compression;
+namespace StrategyService.Bots.Common.Trailing;
 
-public sealed class Bot8012CompressionExecutor(
-    IOptions<Bot8012Options> options,
+public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvents>(
     IOptions<BinanceFuturesOptions> binanceOptions,
     IBotRuntimeConfigurationProvider configurations,
-    Bot8012CompressionSignals signals,
-    Bot8012TradeExecutor legacyExecutor,
-    Bot8012OrderEventHandler legacyEvents,
+    TSignals signals,
+    TLegacyExecutor legacyExecutor,
+    TLegacyEvents legacyEvents,
     ITradingSignalContextAccessor signalContext,
     IBinanceFuturesOrderClient orders,
     SafeBinanceOrderService safeOrders,
@@ -40,11 +35,15 @@ public sealed class Bot8012CompressionExecutor(
     IPositionLockProvider locks,
     IClock clock,
     LivePositionLifecycleRecorder history,
-    ILogger<Bot8012CompressionExecutor> logger)
+    ILogger<DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvents>> logger)
     : IBotTradeExecutor, IBotOrderEventHandler
+    where TSignals : HourlyTrailingSignals
+    where TLegacyExecutor : class, IBotTradeExecutor
+    where TLegacyEvents : class, IBotOrderEventHandler
 {
-    private readonly Bot8012Options _options = options.Value;
-    public string BotName => _options.BotName;
+    private static readonly TimeSpan Cooldown = TimeSpan.FromHours(2);
+    private static readonly TimeSpan MaximumHold = TimeSpan.FromDays(7);
+    public string BotName => signals.BotName;
 
     private bool IsDemoEndpoint => Uri.TryCreate(binanceOptions.Value.BaseUrl, UriKind.Absolute, out var endpoint)
         && endpoint.Scheme == Uri.UriSchemeHttps && endpoint.Host == "demo-fapi.binance.com";
@@ -55,33 +54,39 @@ public sealed class Bot8012CompressionExecutor(
         if (!IsDemoEndpoint || configuration is null
             || !configuration.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase)
             || !configuration.SignalSource.Equals("Internal", StringComparison.OrdinalIgnoreCase)
-            || !symbol.Equals(_options.Symbol, StringComparison.OrdinalIgnoreCase)
+            || !symbol.Equals(signals.Symbol, StringComparison.OrdinalIgnoreCase)
             || !symbol.Equals(configuration.Symbol, StringComparison.OrdinalIgnoreCase)
-            || !BotMarketRestrictions.Allows("BOT8012", symbol)
-            || source != CompressionBreakout.Source
+            || !symbol.Equals(BotMarketRestrictions.BitcoinUsdc, StringComparison.OrdinalIgnoreCase)
+            || source != signals.SignalSource
             || (side == PositionSide.Long ? !configuration.EnableLong : !configuration.EnableShort))
-            return TradeExecutionResult.Failure("BOT8012 compression accepts internal BTCUSDC signals on Binance Demo.");
+            return TradeExecutionResult.Failure($"{BotName} accepts internal BTCUSDC signals on Binance Demo.");
 
         await using var guard = await LockAsync(ct);
         if (guard is null)
-            return TradeExecutionResult.Failure("BOT8012 is already processing a position.");
+            return TradeExecutionResult.Failure("BTCUSDC already has an execution operation in progress.");
 
         var known = await positions.GetAllAsync(BotName, ct);
-        if (known.Any(p => !p.Closed || p.ClosedAtUtc is { } closedAt && clock.UtcNow - closedAt < CompressionBreakout.Cooldown))
-            return TradeExecutionResult.Failure("BOT8012 has a position, unresolved entry or active exit cooldown.");
+        if (known.Any(p => !p.Closed || p.ClosedAtUtc is { } closedAt && clock.UtcNow - closedAt < Cooldown))
+            return TradeExecutionResult.Failure($"{BotName} has a position, unresolved entry or active exit cooldown.");
+
+        var peerBot = BotName.Equals("BOT8012", StringComparison.OrdinalIgnoreCase) ? "BOT8013" : "BOT8012";
+        var peerPositions = await positions.GetAllAsync(peerBot, ct);
+        if (peerPositions.Any(position => !position.Closed
+            && position.Symbol.Equals(symbol, StringComparison.OrdinalIgnoreCase)))
+            return TradeExecutionResult.Failure($"{peerBot} already has a BTCUSDC position or an unresolved entry.");
 
         var (_, entry) = await signals.ReadHourAsync(ct);
         if (entry is null || entry.Side != side || clock.UtcNow - entry.End > TimeSpan.FromMinutes(1))
-            return TradeExecutionResult.Failure("No fresh matching compression signal.");
+            return TradeExecutionResult.Failure("No fresh matching strategy signal.");
 
-        var risk = await orders.GetPositionRiskAsync(_options.Symbol, ct);
+        var risk = await orders.GetPositionRiskAsync(signals.Symbol, ct);
         if (risk.Any(p => p.PositionAmount != 0)
-            || (await orders.GetOpenOrdersAsync(_options.Symbol, ct)).Count != 0
-            || (await orders.GetOpenAlgoOrdersAsync(_options.Symbol, ct)).Count != 0)
-            return TradeExecutionResult.Failure("Compression requires exclusive, flat BTCUSDC exposure on the Demo account.");
+            || (await orders.GetOpenOrdersAsync(signals.Symbol, ct)).Count != 0
+            || (await orders.GetOpenAlgoOrdersAsync(signals.Symbol, ct)).Count != 0)
+            return TradeExecutionResult.Failure("The trailing strategy requires exclusive, flat BTCUSDC exposure on the Demo account.");
 
-        var filters = await exchangeInfo.GetFiltersAsync(_options.Symbol, ct);
-        var quantity = await exchangeInfo.RoundQuantityAsync(_options.Symbol, configuration.Quantity, ct);
+        var filters = await exchangeInfo.GetFiltersAsync(signals.Symbol, ct);
+        var quantity = await exchangeInfo.RoundQuantityAsync(signals.Symbol, configuration.Quantity, ct);
         if (quantity <= 0 || entry.StopDistance <= filters.TickSize)
             return TradeExecutionResult.Failure("Quantity or stop distance is below the exchange increment.");
 
@@ -89,9 +94,9 @@ public sealed class Bot8012CompressionExecutor(
         var parentId = BinanceClientOrderId.Create(BotName, "P", id);
         var position = new BotPosition
         {
-            ShortId = id, BotName = BotName, Symbol = _options.Symbol, Side = side,
-            Mode = PositionMode.VolatilityCompression, Quantity = quantity,
-            Source = CompressionBreakout.Source, ParentClientId = parentId,
+            ShortId = id, BotName = BotName, Symbol = signals.Symbol, Side = side,
+            Mode = signals.Mode, Quantity = quantity,
+            Source = signals.SignalSource, ParentClientId = parentId,
             TrailingDistance = entry.StopDistance, CreatedAtUtc = clock.UtcNow
         };
 
@@ -105,7 +110,7 @@ public sealed class Bot8012CompressionExecutor(
             await RegisterFillAsync(position, filled, ct);
             await MaintainPositionAsync(position, null, ct);
             if (position.ProtectiveActive)
-                await history.RecordOpenedAsync(position, signalContext.Current?.SignalId, CompressionBreakout.Version, ct);
+                await history.RecordOpenedAsync(position, signalContext.Current?.SignalId, signals.StrategyVersion, ct);
             return position.ProtectiveActive
                 ? TradeExecutionResult.Success(id)
                 : TradeExecutionResult.Failure($"Entry {id} did not remain open with confirmed protection.");
@@ -116,7 +121,7 @@ public sealed class Bot8012CompressionExecutor(
         }
         catch (Exception ex)
         {
-            logger.LogError(ex, "BOT8012 entry {PositionId} requires exchange reconciliation.", id);
+            logger.LogError(ex, "{BotName} entry {PositionId} requires exchange reconciliation.", BotName, id);
             return TradeExecutionResult.Failure($"Entry {id} requires reconciliation. Further entries are blocked while it is open.", ex);
         }
     }
@@ -124,15 +129,15 @@ public sealed class Bot8012CompressionExecutor(
     public async Task<TradeExecutionResult> CloseAsync(string id, string reason, CancellationToken ct)
     {
         if (!IsDemoEndpoint)
-            return TradeExecutionResult.Failure("BOT8012 compression is enabled for Binance Demo.");
+            return TradeExecutionResult.Failure("The trailing strategy requires a Binance Demo endpoint.");
 
         await using var guard = await LockAsync(ct);
         if (guard is null)
-            return TradeExecutionResult.Failure("BOT8012 is already processing a position.");
+            return TradeExecutionResult.Failure("BTCUSDC already has an execution operation in progress.");
         var position = await positions.GetAsync(BotName, id, ct);
         if (position is null)
             return TradeExecutionResult.Failure($"Position {id} not found.");
-        if (position.Mode != PositionMode.VolatilityCompression)
+        if (position.Mode != signals.Mode)
             return await legacyExecutor.CloseAsync(id, reason, ct);
         if (position.Closed)
             return TradeExecutionResult.Success(id, "Already closed.");
@@ -153,7 +158,7 @@ public sealed class Bot8012CompressionExecutor(
 
         foreach (var position in await positions.GetAllAsync(BotName, ct))
         {
-            if (position.Closed || position.Mode != PositionMode.VolatilityCompression)
+            if (position.Closed || position.Mode != signals.Mode)
                 continue;
 
             if (position.Status == PositionStatus.New)
@@ -181,12 +186,12 @@ public sealed class Bot8012CompressionExecutor(
                     continue;
                 }
                 await RegisterFillAsync(position, order, ct);
-                await history.RecordOpenedAsync(position, null, CompressionBreakout.Version, ct);
+                await history.RecordOpenedAsync(position, null, signals.StrategyVersion, ct);
             }
 
             if (position.Status == PositionStatus.Closing)
             {
-                await ClosePositionAsync(position, "COMPRESSION_CLOSE", ct);
+                await ClosePositionAsync(position, "STRATEGY_CLOSE", ct);
                 continue;
             }
 
@@ -204,7 +209,7 @@ public sealed class Bot8012CompressionExecutor(
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "BOT8012 candle lookup failed. Checking existing exchange protection.");
+                logger.LogWarning(ex, "{BotName} candle lookup failed. Checking existing exchange protection.", BotName);
             }
 
             await MaintainPositionAsync(position, trailClose, ct);
@@ -230,7 +235,7 @@ public sealed class Bot8012CompressionExecutor(
     }
 
     private Task<IAsyncDisposable?> LockAsync(CancellationToken ct)
-        => locks.TryAcquireAsync(BotName, "compression-execution", TimeSpan.FromMinutes(2), ct);
+        => locks.TryAcquireAsync("DEMO", "btc-trailing-execution", TimeSpan.FromMinutes(2), ct);
 
     private async Task RegisterFillAsync(BotPosition position, BinanceOrderResult fill, CancellationToken ct)
     {
@@ -264,7 +269,7 @@ public sealed class Bot8012CompressionExecutor(
             return;
         }
 
-        if (clock.UtcNow - (position.ParentFilledAtUtc ?? position.CreatedAtUtc) >= CompressionBreakout.MaximumHold)
+        if (clock.UtcNow - (position.ParentFilledAtUtc ?? position.CreatedAtUtc) >= MaximumHold)
         {
             await ClosePositionAsync(position, "TIME_LIMIT", ct);
             return;
@@ -306,7 +311,7 @@ public sealed class Bot8012CompressionExecutor(
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
-                    logger.LogWarning(ex, "Checking Binance state after uncertain BOT8012 stop placement {ClientId}.", stopId);
+                    logger.LogWarning(ex, "Checking Binance state after uncertain trailing-position stop placement {ClientId}.", stopId);
                 }
 
                 stops = await FindStopsAsync(position, ct);
@@ -320,7 +325,7 @@ public sealed class Bot8012CompressionExecutor(
         }
 
         if (current is null)
-            throw new InvalidOperationException("Could not resolve the active BOT8012 stop.");
+            throw new InvalidOperationException("Could not resolve the active stop.");
 
         position.SlOrderId = current.AlgoOrderId;
         position.SlClientId = current.ClientAlgoId;
@@ -333,7 +338,7 @@ public sealed class Bot8012CompressionExecutor(
         await positions.SaveAsync(position, ct);
         foreach (var stale in stops.Where(stop => stop.AlgoOrderId != current.AlgoOrderId))
             if (!await safeOrders.SafeCancelAlgoAsync(position.Symbol, stale.AlgoOrderId, stale.ClientAlgoId, ct))
-                throw new InvalidOperationException($"Could not cancel superseded BOT8012 stop {stale.ClientAlgoId}.");
+                throw new InvalidOperationException($"Could not cancel superseded trailing-position stop {stale.ClientAlgoId}.");
     }
 
     private async Task ClosePositionAsync(BotPosition position, string reason, CancellationToken ct)
@@ -369,7 +374,7 @@ public sealed class Bot8012CompressionExecutor(
             position.CloseOrderId = filled.OrderId;
             await positions.SaveAsync(position, ct);
             if (await GetExposureAsync(position, ct) is not null)
-                throw new InvalidOperationException("BOT8012 close has not flattened confirmed exchange exposure.");
+                throw new InvalidOperationException($"{BotName} close has not flattened confirmed exchange exposure.");
         }
 
         await MarkFlatAsync(position, reason, ct);
@@ -396,7 +401,7 @@ public sealed class Bot8012CompressionExecutor(
     {
         foreach (var stop in await FindStopsAsync(position, ct))
             if (!await safeOrders.SafeCancelAlgoAsync(position.Symbol, stop.AlgoOrderId, stop.ClientAlgoId, ct))
-                throw new InvalidOperationException($"Could not cancel BOT8012 stop {stop.ClientAlgoId} after close.");
+                throw new InvalidOperationException($"Could not cancel trailing-position stop {stop.ClientAlgoId} after close.");
 
         position.MarkClosed(reason, clock.UtcNow);
         await positions.SaveAsync(position, ct);
