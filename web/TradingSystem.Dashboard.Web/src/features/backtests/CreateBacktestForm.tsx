@@ -4,7 +4,7 @@ import { FlaskConical, Play, RotateCcw } from 'lucide-react'
 import { ApiError } from '@/api/api-error'
 import { Button } from '@/components/ui/Button'
 import { BotSelect } from '@/features/bots/BotSelect'
-import { backtestParameterSuggestions, signalSourceOptions } from '@/features/bots/bot-options'
+import { backtestParameterSuggestions, requiredBacktestSymbol, signalSourceOptions } from '@/features/bots/bot-options'
 import { Card } from '@/components/ui/Card'
 import { ErrorState } from '@/components/ui/ErrorState'
 import { ParameterEditor, type ParameterRow } from '@/features/backtests/ParameterEditor'
@@ -41,6 +41,8 @@ export function CreateBacktestForm({
   const [slippagePercent, setSlippagePercent] = useState('0.01')
   const [parameters, setParameters] = useState<ParameterRow[]>([])
 
+  const requiredSymbol = requiredBacktestSymbol(botName)
+  const backtestSymbol = requiredSymbol ?? symbol
   const parameterSuggestions = backtestParameterSuggestions(botName)
   const mutation = useCreateBacktest()
   const error = mutation.error instanceof ApiError
@@ -91,7 +93,7 @@ export function CreateBacktestForm({
     mutation.mutate(
       {
         botName,
-        symbol: symbol.trim().toUpperCase(),
+        symbol: backtestSymbol.trim().toUpperCase(),
         fromUtc: fromUtc.toISOString(),
         toUtc: toUtc.toISOString(),
         initialBalance: Number(initialBalance),
@@ -145,7 +147,8 @@ export function CreateBacktestForm({
           <Field label="Symbol">
             <input
               className={inputClass}
-              value={symbol}
+              value={backtestSymbol}
+              readOnly={requiredSymbol !== undefined}
               onChange={(event) => setSymbol(event.target.value)}
               required
             />

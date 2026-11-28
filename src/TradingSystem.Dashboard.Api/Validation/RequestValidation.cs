@@ -1,3 +1,4 @@
+using TradingSystem.Domain.MarketData;
 using TradingSystem.Dashboard.Api.Exceptions;
 using TradingSystem.Dashboard.Contracts.Models.Backtesting;
 using TradingSystem.Dashboard.Contracts.Models.Bots;
@@ -27,6 +28,8 @@ public static class RequestValidation
 
         Bot(errors, request.BotName);
         Symbol(errors, request.Symbol);
+        if (!BotMarketRestrictions.Allows(request.BotName, request.Symbol))
+            Add(errors, nameof(request.Symbol), "BOT8012 and BOT8013 support only BTCUSDC.");
         Period(errors, request.FromUtc, request.ToUtc);
         Positive(errors, nameof(request.InitialBalance), request.InitialBalance);
         Range(errors, nameof(request.CommissionPercent), request.CommissionPercent, 0, 10);
@@ -37,6 +40,9 @@ public static class RequestValidation
             Add(errors, nameof(request.Parameters), "Parameters are required.");
         else if (request.Parameters.Count > 100)
             Add(errors, nameof(request.Parameters), "No more than 100 parameters are allowed.");
+
+        if (request.Parameters is not null && !BotMarketRestrictions.AllowsBacktestIdentity(request.BotName, request.Parameters))
+            Add(errors, nameof(request.Parameters), "BotName and Symbol parameters must match the selected bot and BTCUSDC.");
 
         Throw(errors);
     }

@@ -7,6 +7,10 @@ export const knownBots = [
   'BOT8016',
 ] as const
 
+export function requiredBacktestSymbol(botName: string) {
+  return ['BOT8012', 'BOT8013'].includes(botName.trim().toUpperCase()) ? 'BTCUSDC' : undefined
+}
+
 export const signalSourceOptions = [
   'Internal',
   'TradingView',

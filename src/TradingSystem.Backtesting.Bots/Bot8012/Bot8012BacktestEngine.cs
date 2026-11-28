@@ -1,5 +1,4 @@
 using TradingSystem.Backtesting.Bots.Common;
-using TradingSystem.Backtesting.Bots.Configuration;
 using TradingSystem.Backtesting.Bots.Models;
 using TradingSystem.Domain.MarketData;
 
@@ -13,6 +12,8 @@ public sealed class Bot8012BacktestEngine(TpOnlyGridBacktestEngine tpOnlyGridEng
         Bot8012BacktestOptions options,
         CancellationToken ct = default)
     {
+        BitcoinBacktestMarket.Validate(candles, options.Symbol);
+
         if (string.Equals(options.EntryMode, Bot8012BacktestOptions.CompressionMode, StringComparison.OrdinalIgnoreCase))
             return Bot8012CompressionBacktest.Run(candles, options, ct);
         if (!string.Equals(options.EntryMode, Bot8012BacktestOptions.GridMode, StringComparison.OrdinalIgnoreCase))

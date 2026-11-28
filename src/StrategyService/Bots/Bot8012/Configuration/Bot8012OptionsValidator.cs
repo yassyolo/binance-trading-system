@@ -1,3 +1,4 @@
+using TradingSystem.Domain.MarketData;
 using Microsoft.Extensions.Options;
 
 namespace StrategyService.Bots.Bot8012.Configuration;
@@ -8,11 +9,11 @@ public sealed class Bot8012OptionsValidator : IValidateOptions <Bot8012Options>
     {
         var e = new List <string>();
         
-        if(string.IsNullOrWhiteSpace(x.BotName))
-            e.Add("BotName is required.");
+        if (!string.Equals(x.BotName, "BOT8012", StringComparison.OrdinalIgnoreCase))
+            e.Add("BotName must be BOT8012.");
         
-        if(string.IsNullOrWhiteSpace(x.Symbol))
-            e.Add("Symbol is required.");
+        if (!BotMarketRestrictions.Allows("BOT8012", x.Symbol))
+            e.Add("Symbol must be BTCUSDC.");
         
         if(x.Quantity <= 0)
             e.Add("Quantity must be positive.");

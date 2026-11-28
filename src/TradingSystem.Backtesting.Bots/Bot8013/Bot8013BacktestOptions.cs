@@ -1,12 +1,13 @@
+using TradingSystem.Domain.MarketData;
 using TradingSystem.Backtesting.Bots.Common;
 
-namespace TradingSystem.Backtesting.Bots.Configuration;
+namespace TradingSystem.Backtesting.Bots.Bot8013;
 
 public sealed record Bot8013BacktestOptions : ITpOnlyGridBacktestOptions
 {
     public string BotName{ get; init; } = "BOT8013";
     
-    public string Symbol{ get; init; } = "BTCUSDC";
+    public string Symbol{ get; init; } = BotMarketRestrictions.BitcoinUsdc;
     
     public decimal InitialBalance{ get; init; } = 10_000m;
     

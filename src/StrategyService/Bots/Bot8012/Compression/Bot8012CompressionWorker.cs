@@ -1,4 +1,4 @@
-namespace StrategyService.Bots.Bot8012;
+namespace StrategyService.Bots.Bot8012.Compression;
 
 public sealed class Bot8012CompressionWorker(
     Bot8012CompressionExecutor executor,

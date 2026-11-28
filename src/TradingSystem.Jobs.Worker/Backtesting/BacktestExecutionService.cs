@@ -41,6 +41,13 @@ public sealed class BacktestExecutionService(
 
         var botName = request.BotName.Trim().ToUpperInvariant();
         var symbol = request.Symbol.Trim().ToUpperInvariant();
+        if (!BotMarketRestrictions.Allows(botName, symbol))
+            throw new ArgumentException("BOT8012 and BOT8013 support only BTCUSDC.", nameof(request));
+
+        var parameters = request.Parameters ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (!BotMarketRestrictions.AllowsBacktestIdentity(botName, parameters))
+            throw new ArgumentException("BotName and Symbol parameters must match the selected bot and BTCUSDC.", nameof(request));
+
         var fromUtc = NormalizeUtc(request.FromUtc);
         var toUtc = NormalizeUtc(request.ToUtc);
 
@@ -51,7 +58,6 @@ public sealed class BacktestExecutionService(
         if (candles.Count < 2)
             throw new HistoricalDataUnavailableException("Historical candles are missing for the requested period.");
 
-        var parameters = request.Parameters ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var bot8012Options = botName == "BOT8012"
             ? ApplyOptions(new Bot8012BacktestOptions
             {

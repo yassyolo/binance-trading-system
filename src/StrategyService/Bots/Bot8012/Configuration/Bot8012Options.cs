@@ -1,3 +1,4 @@
+using TradingSystem.Domain.MarketData;
 using StrategyService.Bots.Common.TpOnlyGrid;
 using TradingSystem.Binance.Startup;
 
@@ -11,7 +12,7 @@ public sealed class Bot8012Options : IBinanceTradingConfiguration, ITpOnlyGridBo
   
     public string StrategyVersion { get; set; } = "1.0.0"; 
     
-    public string Symbol { get; set; } = "BTCUSDC"; 
+    public string Symbol { get; set; } = BotMarketRestrictions.BitcoinUsdc;
     
     public decimal Quantity { get; set; } = .002m; 
     

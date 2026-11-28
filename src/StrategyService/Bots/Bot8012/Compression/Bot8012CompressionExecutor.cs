@@ -1,3 +1,5 @@
+using StrategyService.Bots.Bot8012.Grid;
+using TradingSystem.Domain.MarketData;
 
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -21,7 +23,7 @@ using TradingSystem.Domain.Enums;
 using TradingSystem.Domain.Positions;
 using TradingSystem.Strategies.VolatilityCompression;
 
-namespace StrategyService.Bots.Bot8012;
+namespace StrategyService.Bots.Bot8012.Compression;
 
 public sealed class Bot8012CompressionExecutor(
     IOptions<Bot8012Options> options,
@@ -55,7 +57,7 @@ public sealed class Bot8012CompressionExecutor(
             || !configuration.SignalSource.Equals("Internal", StringComparison.OrdinalIgnoreCase)
             || !symbol.Equals(_options.Symbol, StringComparison.OrdinalIgnoreCase)
             || !symbol.Equals(configuration.Symbol, StringComparison.OrdinalIgnoreCase)
-            || !symbol.Equals("BTCUSDC", StringComparison.OrdinalIgnoreCase)
+            || !BotMarketRestrictions.Allows("BOT8012", symbol)
             || source != CompressionBreakout.Source
             || (side == PositionSide.Long ? !configuration.EnableLong : !configuration.EnableShort))
             return TradeExecutionResult.Failure("BOT8012 compression accepts internal BTCUSDC signals on Binance Demo.");

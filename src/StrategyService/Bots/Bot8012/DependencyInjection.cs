@@ -1,3 +1,5 @@
+using StrategyService.Bots.Bot8012.Compression;
+using StrategyService.Bots.Bot8012.Grid;
 using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8012.Configuration;
 using StrategyService.Bots.Common.TpOnlyGrid;

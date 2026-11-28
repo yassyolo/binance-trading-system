@@ -1,4 +1,4 @@
-﻿namespace StrategyService.Bots.Bot8012;
+﻿namespace StrategyService.Bots.Bot8012.Configuration;
 
 public sealed class Bot8012SignalRules
 {

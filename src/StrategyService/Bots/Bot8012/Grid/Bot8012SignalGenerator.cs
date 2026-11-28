@@ -4,7 +4,7 @@ using TradingSystem.Signals.Abstractions;
 using TradingSystem.Signals.Constants;
 using TradingSystem.Signals.Models;
 
-namespace StrategyService.Bots.Bot8012;
+namespace StrategyService.Bots.Bot8012.Grid;
 
 public sealed class Bot8012SignalGenerator(
     IOptions<Bot8012Options> options)

@@ -11,7 +11,7 @@ using TradingSystem.Signals.Abstractions;
 using TradingSystem.Signals.Models;
 using TradingSystem.Strategies.VolatilityCompression;
 
-namespace StrategyService.Bots.Bot8012;
+namespace StrategyService.Bots.Bot8012.Compression;
 
 public sealed class Bot8012CompressionSignals(
     IHistoricalCandleSource candles,

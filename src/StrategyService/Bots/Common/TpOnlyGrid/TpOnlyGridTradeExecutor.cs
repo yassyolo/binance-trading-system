@@ -5,6 +5,7 @@ using TradingSystem.Application.Time;
 using TradingSystem.Binance.Execution;
 using TradingSystem.BotRuntime.Configuration.Contracts;
 using TradingSystem.Domain.Enums;
+using TradingSystem.Domain.MarketData;
 
 namespace StrategyService.Bots.Common.TpOnlyGrid;
 
@@ -25,6 +26,9 @@ public abstract class TpOnlyGridTradeExecutor<TOptions>(
         string? source,
         CancellationToken ct)
     {
+        if (!BotMarketRestrictions.Allows(BotName, symbol))
+            return TradeExecutionResult.Failure($"{BotName} does not support symbol '{symbol}'.");
+
         var runtime = await runtimeConfigurationProvider.GetAsync(BotName, ct);
         var configuredSymbol = runtime?.Symbol ?? options.Symbol;
 
