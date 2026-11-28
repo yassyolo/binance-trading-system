@@ -31,5 +31,7 @@ public sealed class Bot8012Options : IBinanceTradingConfiguration, ITpOnlyGridBo
     
     public bool EnableHealing { get; set; } = true; 
     
+    public bool EnableCompressionDemo { get; set; }
+
     public Bot8012SignalRules SignalRules { get; set; } = new(); 
 }

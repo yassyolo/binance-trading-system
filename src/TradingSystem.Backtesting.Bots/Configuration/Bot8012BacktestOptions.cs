@@ -8,6 +8,11 @@ public sealed record Bot8012BacktestOptions : ITpOnlyGridBacktestOptions
     
     public string StrategyVersion { get; init; } = "1.0.0";
     
+    public const string GridMode = "Grid";
+    public const string CompressionMode = "VolatilityCompression";
+
+    public string EntryMode { get; init; } = GridMode;
+
     public string Symbol { get; init; } = "BTCUSDC";
     
     public decimal InitialBalance { get; init; } = 10_000m;

@@ -1,0 +1,405 @@
+
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using StrategyService.Bots.Bot8012.Configuration;
+using StrategyService.Services;
+using TradingSystem.Application.Execution.Contracts;
+using TradingSystem.Application.Execution.Models;
+using TradingSystem.Application.Locking;
+using TradingSystem.Application.Orders;
+using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Time;
+using TradingSystem.Binance.Configuration;
+using TradingSystem.Binance.Exchange;
+using TradingSystem.Binance.Exceptions;
+using TradingSystem.Binance.Execution.Models;
+using TradingSystem.Binance.Orders;
+using TradingSystem.Binance.Orders.Contracts;
+using TradingSystem.Binance.Orders.Models;
+using TradingSystem.BotRuntime.Configuration.Contracts;
+using TradingSystem.Domain.Enums;
+using TradingSystem.Domain.Positions;
+using TradingSystem.Strategies.VolatilityCompression;
+
+namespace StrategyService.Bots.Bot8012;
+
+public sealed class Bot8012CompressionExecutor(
+    IOptions<Bot8012Options> options,
+    IOptions<BinanceFuturesOptions> binanceOptions,
+    IBotRuntimeConfigurationProvider configurations,
+    Bot8012CompressionSignals signals,
+    Bot8012TradeExecutor legacyExecutor,
+    Bot8012OrderEventHandler legacyEvents,
+    ITradingSignalContextAccessor signalContext,
+    IBinanceFuturesOrderClient orders,
+    SafeBinanceOrderService safeOrders,
+    BinanceExchangeInfoService exchangeInfo,
+    IPositionStore positions,
+    IPositionLockProvider locks,
+    IClock clock,
+    LivePositionLifecycleRecorder history,
+    ILogger<Bot8012CompressionExecutor> logger)
+    : IBotTradeExecutor, IBotOrderEventHandler
+{
+    private readonly Bot8012Options _options = options.Value;
+    public string BotName => _options.BotName;
+
+    private bool IsDemoEndpoint => Uri.TryCreate(binanceOptions.Value.BaseUrl, UriKind.Absolute, out var endpoint)
+        && endpoint.Scheme == Uri.UriSchemeHttps && endpoint.Host == "demo-fapi.binance.com";
+
+    public async Task<TradeExecutionResult> OpenAsync(string symbol, PositionSide side, string? source, CancellationToken ct)
+    {
+        var configuration = await configurations.GetAsync(BotName, ct);
+        if (!IsDemoEndpoint || configuration is null
+            || !configuration.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase)
+            || !configuration.SignalSource.Equals("Internal", StringComparison.OrdinalIgnoreCase)
+            || !symbol.Equals(_options.Symbol, StringComparison.OrdinalIgnoreCase)
+            || !symbol.Equals(configuration.Symbol, StringComparison.OrdinalIgnoreCase)
+            || !symbol.Equals("BTCUSDC", StringComparison.OrdinalIgnoreCase)
+            || source != CompressionBreakout.Source
+            || (side == PositionSide.Long ? !configuration.EnableLong : !configuration.EnableShort))
+            return TradeExecutionResult.Failure("BOT8012 compression accepts internal BTCUSDC signals on Binance Demo.");
+
+        await using var guard = await LockAsync(ct);
+        if (guard is null)
+            return TradeExecutionResult.Failure("BOT8012 is already processing a position.");
+
+        var known = await positions.GetAllAsync(BotName, ct);
+        if (known.Any(p => !p.Closed || p.ClosedAtUtc is { } closedAt && clock.UtcNow - closedAt < CompressionBreakout.Cooldown))
+            return TradeExecutionResult.Failure("BOT8012 has a position, unresolved entry or active exit cooldown.");
+
+        var (_, entry) = await signals.ReadHourAsync(ct);
+        if (entry is null || entry.Side != side || clock.UtcNow - entry.End > TimeSpan.FromMinutes(1))
+            return TradeExecutionResult.Failure("No fresh matching compression signal.");
+
+        var risk = await orders.GetPositionRiskAsync(_options.Symbol, ct);
+        if (risk.Any(p => p.PositionAmount != 0)
+            || (await orders.GetOpenOrdersAsync(_options.Symbol, ct)).Count != 0
+            || (await orders.GetOpenAlgoOrdersAsync(_options.Symbol, ct)).Count != 0)
+            return TradeExecutionResult.Failure("Compression requires exclusive, flat BTCUSDC exposure on the Demo account.");
+
+        var filters = await exchangeInfo.GetFiltersAsync(_options.Symbol, ct);
+        var quantity = await exchangeInfo.RoundQuantityAsync(_options.Symbol, configuration.Quantity, ct);
+        if (quantity <= 0 || entry.StopDistance <= filters.TickSize)
+            return TradeExecutionResult.Failure("Quantity or stop distance is below the exchange increment.");
+
+        var id = BinanceClientOrderId.NewShortId();
+        var parentId = BinanceClientOrderId.Create(BotName, "P", id);
+        var position = new BotPosition
+        {
+            ShortId = id, BotName = BotName, Symbol = _options.Symbol, Side = side,
+            Mode = PositionMode.VolatilityCompression, Quantity = quantity,
+            Source = CompressionBreakout.Source, ParentClientId = parentId,
+            TrailingDistance = entry.StopDistance, CreatedAtUtc = clock.UtcNow
+        };
+
+        // Journal the client ID before a market order can reach the exchange.
+        await positions.SaveAsync(position, ct);
+        try
+        {
+            var submitted = await safeOrders.SafePlaceMarketOrderAsync(position.Symbol,
+                BinanceOrderSide.Entry(side), BinanceOrderSide.Position(side), quantity, parentId, ct);
+            var filled = await safeOrders.WaitForFillAsync(position.Symbol, submitted, parentId, ct);
+            await RegisterFillAsync(position, filled, ct);
+            await MaintainPositionAsync(position, null, ct);
+            if (position.ProtectiveActive)
+                await history.RecordOpenedAsync(position, signalContext.Current?.SignalId, CompressionBreakout.Version, ct);
+            return position.ProtectiveActive
+                ? TradeExecutionResult.Success(id)
+                : TradeExecutionResult.Failure($"Entry {id} did not remain open with confirmed protection.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "BOT8012 entry {PositionId} requires exchange reconciliation.", id);
+            return TradeExecutionResult.Failure($"Entry {id} requires reconciliation. Further entries are blocked while it is open.", ex);
+        }
+    }
+
+    public async Task<TradeExecutionResult> CloseAsync(string id, string reason, CancellationToken ct)
+    {
+        if (!IsDemoEndpoint)
+            return TradeExecutionResult.Failure("BOT8012 compression is enabled for Binance Demo.");
+
+        await using var guard = await LockAsync(ct);
+        if (guard is null)
+            return TradeExecutionResult.Failure("BOT8012 is already processing a position.");
+        var position = await positions.GetAsync(BotName, id, ct);
+        if (position is null)
+            return TradeExecutionResult.Failure($"Position {id} not found.");
+        if (position.Mode != PositionMode.VolatilityCompression)
+            return await legacyExecutor.CloseAsync(id, reason, ct);
+        if (position.Closed)
+            return TradeExecutionResult.Success(id, "Already closed.");
+        if (position.Status == PositionStatus.New)
+            return TradeExecutionResult.Failure("Entry is still being reconciled.");
+
+        await ClosePositionAsync(position, reason, ct);
+        return TradeExecutionResult.Success(id, reason);
+    }
+
+    public async Task MaintainAsync(CancellationToken ct)
+    {
+        if (!IsDemoEndpoint)
+            return;
+        await using var guard = await LockAsync(ct);
+        if (guard is null)
+            return;
+
+        foreach (var position in await positions.GetAllAsync(BotName, ct))
+        {
+            if (position.Closed || position.Mode != PositionMode.VolatilityCompression)
+                continue;
+
+            if (position.Status == PositionStatus.New)
+            {
+                BinanceOrderResult order;
+                try
+                {
+                    order = await orders.GetOrderByClientOrderIdAsync(position.Symbol, position.ParentClientId!, ct);
+                }
+                catch (BinanceApiException ex) when (IsOrderNotFound(ex) && clock.UtcNow - position.CreatedAtUtc > TimeSpan.FromMinutes(2))
+                {
+                    if (await GetExposureAsync(position, ct) is null)
+                        await MarkFlatAsync(position, "ENTRY_NOT_FOUND", ct);
+                    continue;
+                }
+                if (order.Status is not ("FILLED" or "CANCELED" or "EXPIRED" or "EXPIRED_IN_MATCH" or "REJECTED"))
+                {
+                    if (order.ExecutedQuantity is > 0 && !string.IsNullOrWhiteSpace(order.OrderId))
+                        await orders.CancelOrderAsync(position.Symbol, order.OrderId, ct);
+                    continue;
+                }
+                if (order.ExecutedQuantity is not > 0)
+                {
+                    await MarkFlatAsync(position, "ENTRY_UNFILLED", ct);
+                    continue;
+                }
+                await RegisterFillAsync(position, order, ct);
+                await history.RecordOpenedAsync(position, null, CompressionBreakout.Version, ct);
+            }
+
+            if (position.Status == PositionStatus.Closing)
+            {
+                await ClosePositionAsync(position, "COMPRESSION_CLOSE", ct);
+                continue;
+            }
+
+            // An unprotected fill comes first, even if the candle endpoint is unavailable.
+            if (!position.ProtectiveActive)
+            {
+                await MaintainPositionAsync(position, null, ct);
+                continue;
+            }
+
+            decimal? trailClose = null;
+            try
+            {
+                trailClose = await signals.GetTrailingCloseAsync(position.Side, position.ParentFilledAtUtc ?? position.CreatedAtUtc, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "BOT8012 candle lookup failed. Checking existing exchange protection.");
+            }
+
+            await MaintainPositionAsync(position, trailClose, ct);
+        }
+    }
+
+    public Task HandleTpFilledAsync(string id, decimal qty, CancellationToken ct) => legacyEvents.HandleTpFilledAsync(id, qty, ct);
+    public Task HandleTpTerminalAsync(string id, string status, CancellationToken ct) => legacyEvents.HandleTpTerminalAsync(id, status, ct);
+    public Task HandleStop3TriggeredAsync(string id, CancellationToken ct) => Task.CompletedTask;
+    public Task HandleSlTriggeredAsync(string id, CancellationToken ct) => MaintainAsync(ct);
+
+    private static bool IsOrderNotFound(BinanceApiException exception)
+    {
+        try
+        {
+            using var response = JsonDocument.Parse(exception.ResponseBody);
+            return response.RootElement.TryGetProperty("code", out var code) && code.TryGetInt32(out var value) && value == -2013;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private Task<IAsyncDisposable?> LockAsync(CancellationToken ct)
+        => locks.TryAcquireAsync(BotName, "compression-execution", TimeSpan.FromMinutes(2), ct);
+
+    private async Task RegisterFillAsync(BotPosition position, BinanceOrderResult fill, CancellationToken ct)
+    {
+        var filled = fill.ExecutedQuantity.GetValueOrDefault();
+        var price = fill.AveragePrice is > 0 ? fill.AveragePrice.Value
+            : filled > 0 ? fill.CumulativeQuoteQuantity.GetValueOrDefault() / filled : 0;
+        if (filled <= 0)
+            throw new InvalidOperationException("Entry order has no executed quantity.");
+
+        position.ParentOrderId = fill.OrderId;
+        position.Quantity = filled;
+        position.RemainingQuantity = filled;
+        position.EntryPrice = price > 0 ? price : null;
+        position.ParentFilledAtUtc = clock.UtcNow;
+        position.Status = PositionStatus.ParentFilled;
+        await positions.SaveAsync(position, ct);
+    }
+
+    private async Task MaintainPositionAsync(BotPosition position, decimal? hourClose, CancellationToken ct)
+    {
+        var exposure = await GetExposureAsync(position, ct);
+        var stops = await FindStopsAsync(position, ct);
+        if (exposure is null)
+        {
+            if (position.Status == PositionStatus.ParentFilled
+                && position.ParentFilledAtUtc is { } filledAt
+                && clock.UtcNow - filledAt < TimeSpan.FromSeconds(20))
+                return;
+
+            await MarkFlatAsync(position, "EXCHANGE_FLAT", ct);
+            return;
+        }
+
+        if (clock.UtcNow - (position.ParentFilledAtUtc ?? position.CreatedAtUtc) >= CompressionBreakout.MaximumHold)
+        {
+            await ClosePositionAsync(position, "TIME_LIMIT", ct);
+            return;
+        }
+
+        var size = Math.Abs(exposure.PositionAmount);
+        position.RemainingQuantity = size;
+        var direction = position.Side == PositionSide.Long ? 1 : -1;
+        var current = stops.Where(s => s.Quantity == size).OrderByDescending(s => direction * s.TriggerPrice).FirstOrDefault();
+        var entry = position.EntryPrice ?? exposure.EntryPrice;
+        var distance = position.TrailingDistance.GetValueOrDefault();
+        if (entry <= 0 || distance <= 0)
+        {
+            await ClosePositionAsync(position, "MISSING_STOP_INPUTS", ct);
+            return;
+        }
+
+        var desired = hourClose is { } close ? close - direction * distance : entry - direction * distance;
+        if (position.SlPrice is { } previous && direction * previous > direction * desired)
+            desired = previous;
+
+        if (current is null || direction * desired > direction * current.TriggerPrice)
+        {
+            var trigger = await exchangeInfo.RoundPriceAsync(position.Symbol, desired, ct);
+            if (trigger <= 0 || exposure.MarkPrice <= 0 || direction * (exposure.MarkPrice - trigger) <= 0)
+            {
+                await ClosePositionAsync(position, "STOP_ALREADY_CROSSED", ct);
+                return;
+            }
+
+            if (current is null || direction * (trigger - current.TriggerPrice) > 0)
+            {
+                var stopId = BinanceClientOrderId.Create(BotName, "SL", position.ShortId,
+                    checked((int)(clock.UtcNow.Ticks / TimeSpan.TicksPerHour)));
+                try
+                {
+                    await orders.PlaceStopMarketAlgoOrderAsync(position.Symbol, BinanceOrderSide.Close(position.Side),
+                        BinanceOrderSide.Position(position.Side), size, trigger, stopId, ct);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    logger.LogWarning(ex, "Checking Binance state after uncertain BOT8012 stop placement {ClientId}.", stopId);
+                }
+
+                stops = await FindStopsAsync(position, ct);
+                current = stops.Where(s => s.Quantity == size).OrderByDescending(s => direction * s.TriggerPrice).FirstOrDefault();
+                if (current is null)
+                {
+                    await ClosePositionAsync(position, "STOP_UNAVAILABLE", ct);
+                    return;
+                }
+            }
+        }
+
+        if (current is null)
+            throw new InvalidOperationException("Could not resolve the active BOT8012 stop.");
+
+        position.SlOrderId = current.AlgoOrderId;
+        position.SlClientId = current.ClientAlgoId;
+        position.SlPrice = current.TriggerPrice;
+        position.EntryPrice ??= entry;
+        position.SlStatus = current.Status;
+        position.ProtectiveActive = true;
+        position.Status = PositionStatus.Open;
+        position.UpdatedAtUtc = clock.UtcNow;
+        await positions.SaveAsync(position, ct);
+        foreach (var stale in stops.Where(stop => stop.AlgoOrderId != current.AlgoOrderId))
+            if (!await safeOrders.SafeCancelAlgoAsync(position.Symbol, stale.AlgoOrderId, stale.ClientAlgoId, ct))
+                throw new InvalidOperationException($"Could not cancel superseded BOT8012 stop {stale.ClientAlgoId}.");
+    }
+
+    private async Task ClosePositionAsync(BotPosition position, string reason, CancellationToken ct)
+    {
+        position.MarkClosing(clock.UtcNow);
+        await positions.SaveAsync(position, ct);
+        var exposure = await GetExposureAsync(position, ct);
+        if (exposure is not null)
+        {
+            var id = position.CloseClientId ?? BinanceClientOrderId.Create(BotName, "CL", position.ShortId);
+            BinanceOrderResult? submitted = null;
+            if (position.CloseClientId is not null)
+            {
+                try
+                {
+                    submitted = await orders.GetOrderByClientOrderIdAsync(position.Symbol, id, ct);
+                }
+                catch (BinanceApiException ex) when (IsOrderNotFound(ex))
+                {
+                    // The stored intent can precede submission after an interrupted request.
+                }
+            }
+
+            if (submitted is null)
+            {
+                position.CloseClientId = id;
+                await positions.SaveAsync(position, ct);
+                submitted = await safeOrders.SafePlaceMarketOrderAsync(position.Symbol, BinanceOrderSide.Close(position.Side),
+                    BinanceOrderSide.Position(position.Side), Math.Abs(exposure.PositionAmount), id, ct);
+            }
+            var filled = await safeOrders.WaitForFillAsync(position.Symbol, submitted, id, ct);
+            position.CloseClientId = id;
+            position.CloseOrderId = filled.OrderId;
+            await positions.SaveAsync(position, ct);
+            if (await GetExposureAsync(position, ct) is not null)
+                throw new InvalidOperationException("BOT8012 close has not flattened confirmed exchange exposure.");
+        }
+
+        await MarkFlatAsync(position, reason, ct);
+    }
+
+    private async Task<BinancePositionRisk?> GetExposureAsync(BotPosition position, CancellationToken ct)
+    {
+        var all = await orders.GetPositionRiskAsync(position.Symbol, ct);
+        var side = BinanceOrderSide.Position(position.Side);
+        var exposure = all.SingleOrDefault(p => p.PositionSide == side && p.PositionAmount != 0);
+        if (all.Any(p => p.PositionSide != side && p.PositionAmount != 0)
+            || (exposure is not null && Math.Abs(exposure.PositionAmount) > position.Quantity))
+            throw new InvalidOperationException("Unexpected shared BTCUSDC exposure. Review the Demo account before continuing.");
+        return exposure;
+    }
+
+    private async Task<BinanceOpenAlgoOrder[]> FindStopsAsync(BotPosition position, CancellationToken ct)
+        => (await orders.GetOpenAlgoOrdersAsync(position.Symbol, ct)).Where(s =>
+            BinanceClientOrderId.TryParse(s.ClientAlgoId, out var bot, out var role, out var id)
+            && bot == BotName && role == "SL" && id == position.ShortId
+            && s.OrderType == "STOP_MARKET" && s.PositionSide == BinanceOrderSide.Position(position.Side)).ToArray();
+
+    private async Task MarkFlatAsync(BotPosition position, string reason, CancellationToken ct)
+    {
+        foreach (var stop in await FindStopsAsync(position, ct))
+            if (!await safeOrders.SafeCancelAlgoAsync(position.Symbol, stop.AlgoOrderId, stop.ClientAlgoId, ct))
+                throw new InvalidOperationException($"Could not cancel BOT8012 stop {stop.ClientAlgoId} after close.");
+
+        position.MarkClosed(reason, clock.UtcNow);
+        await positions.SaveAsync(position, ct);
+        if (position.ParentOrderId is not null)
+            await history.RecordClosedAsync(BotName, position.ShortId, reason, ct);
+    }
+}
+

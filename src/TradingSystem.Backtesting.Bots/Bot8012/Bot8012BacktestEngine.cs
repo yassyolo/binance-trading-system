@@ -13,6 +13,11 @@ public sealed class Bot8012BacktestEngine(TpOnlyGridBacktestEngine tpOnlyGridEng
         Bot8012BacktestOptions options,
         CancellationToken ct = default)
     {
+        if (string.Equals(options.EntryMode, Bot8012BacktestOptions.CompressionMode, StringComparison.OrdinalIgnoreCase))
+            return Bot8012CompressionBacktest.Run(candles, options, ct);
+        if (!string.Equals(options.EntryMode, Bot8012BacktestOptions.GridMode, StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("Unsupported BOT8012 entry mode.", nameof(options));
+
         if (options.MinimumAdx is < 0 or > 100)
             throw new ArgumentOutOfRangeException(nameof(options.MinimumAdx));
 

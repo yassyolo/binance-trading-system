@@ -6,5 +6,6 @@ public enum PositionMode
     TpSl = 2, 
     AdvancedProtection = 3,
     Stop3 = 4,
-    Hedge = 5
+    Hedge = 5,
+    VolatilityCompression = 6
 }

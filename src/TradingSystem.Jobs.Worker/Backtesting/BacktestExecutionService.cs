@@ -51,15 +51,25 @@ public sealed class BacktestExecutionService(
         if (candles.Count < 2)
             throw new HistoricalDataUnavailableException("Historical candles are missing for the requested period.");
 
+        var parameters = request.Parameters ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var bot8012Options = botName == "BOT8012"
+            ? ApplyOptions(new Bot8012BacktestOptions
+            {
+                Symbol = symbol,
+                InitialBalance = request.InitialBalance,
+                EntryFeeRate = request.CommissionPercent / 100m,
+                ExitFeeRate = request.CommissionPercent / 100m,
+                SlippageBasisPoints = request.SlippagePercent * 100m
+            }, parameters)
+            : null;
+        var compression = string.Equals(bot8012Options?.EntryMode, Bot8012BacktestOptions.CompressionMode, StringComparison.OrdinalIgnoreCase);
         IReadOnlyList<HistoricalBotSignal> signals = [];
-        if (botName != "BOT8016")
+        if (botName != "BOT8016" && !compression)
         {
             signals = await historicalSignalStore.LoadAsync(botName, symbol, fromUtc, toUtc, ct);
             if (signals.Count == 0)
                 throw new HistoricalDataUnavailableException("No historical signals were found for the requested bot and period.");
         }
-
-        var parameters = request.Parameters ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
         return botName switch
         {
@@ -83,18 +93,9 @@ public sealed class BacktestExecutionService(
                 Get<Bot8012BacktestEngine>().Run(
                     candles,
                     signals,
-                    ApplyOptions(
-                        new Bot8012BacktestOptions
-                        {
-                            Symbol = symbol,
-                            InitialBalance = request.InitialBalance,
-                            EntryFeeRate = request.CommissionPercent / 100m,
-                            ExitFeeRate = request.CommissionPercent / 100m,
-                            SlippageBasisPoints = request.SlippagePercent * 100m
-                        },
-                        parameters),
+                    bot8012Options!,
                     ct),
-                "1.0.0",
+                compression ? "compression-backtest-v1" : "1.0.0",
                 interval,
                 ct),
 

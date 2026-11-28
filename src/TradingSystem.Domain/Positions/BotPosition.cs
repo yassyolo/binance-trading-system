@@ -33,6 +33,7 @@ public sealed class BotPosition
     public string? Stop3Status { get; set; }
     public bool Stop3Created { get; set; }
     public bool Stop3Pending { get; set; }
+    public decimal? TrailingDistance { get; set; }
     public int TrailCount { get; set; }
     public bool TrailingInProgress { get; set; }
     public string? CloseClientId { get; set; }

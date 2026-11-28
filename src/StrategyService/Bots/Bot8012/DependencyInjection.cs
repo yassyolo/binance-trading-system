@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8012.Configuration;
-using StrategyService.Bots.Bot8013.Configuration;
 using StrategyService.Bots.Common.TpOnlyGrid;
 using TradingSystem.Application.Execution.Contracts;
 using TradingSystem.Application.Healing.Contracts;
@@ -9,6 +8,7 @@ using TradingSystem.Application.Positions.Contracts;
 using TradingSystem.Application.Strategies.Contracts;
 using TradingSystem.Binance.Startup;
 using TradingSystem.Signals.Abstractions;
+using TradingSystem.Signals.Configuration;
 using TradingSystem.Strategies.Grid;
 
 namespace StrategyService.Bots.Bot8012;
@@ -24,15 +24,37 @@ public static class DependencyInjection
         
         services.AddSingleton(sp => new TpOnlyGridGapPolicy<Bot8012Options>(
             sp.GetRequiredService<IOptions<Bot8012Options>>().Value,
-            sp.GetRequiredService<GridSpacingPolicy>())); services.AddSingleton<ITradingStrategy, Bot8012Strategy>();
+            sp.GetRequiredService<GridSpacingPolicy>()));
         services.AddSingleton<TpOnlyTakeProfitRepairService>();
 
-        services.AddSingleton<IBotTradeExecutor, Bot8012TradeExecutor>();
         services.AddSingleton<IBotActivePositionProvider, Bot8012ActivePositionProvider>();
-        services.AddSingleton<IBotOrderEventHandler, Bot8012OrderEventHandler>();
         services.AddSingleton<IBotHealingService, Bot8012HealingService>();
-        services.AddSingleton<ITradingSignalGenerator, Bot8012SignalGenerator>();
-        
+
+        if (config.GetValue<bool>($"{Bot8012Options.SectionName}:EnableCompressionDemo"))
+        {
+            services.AddSingleton<Bot8012TradeExecutor>();
+            services.AddSingleton<Bot8012OrderEventHandler>();
+            services.AddSingleton<Bot8012CompressionSignals>();
+            services.AddSingleton<ITradingStrategy>(sp => sp.GetRequiredService<Bot8012CompressionSignals>());
+            services.AddSingleton<ITradingSignalGenerator>(sp => sp.GetRequiredService<Bot8012CompressionSignals>());
+            services.AddSingleton<Bot8012CompressionExecutor>();
+            services.AddSingleton<IBotTradeExecutor>(sp => sp.GetRequiredService<Bot8012CompressionExecutor>());
+            services.AddSingleton<IBotOrderEventHandler>(sp => sp.GetRequiredService<Bot8012CompressionExecutor>());
+            services.AddHostedService<Bot8012CompressionWorker>();
+            services.PostConfigure<SignalGenerationOptions>(settings =>
+            {
+                if (settings.Bots.TryGetValue("BOT8012", out var signalOptions))
+                    signalOptions.Interval = "1h";
+            });
+        }
+        else
+        {
+            services.AddSingleton<ITradingStrategy, Bot8012Strategy>();
+            services.AddSingleton<IBotTradeExecutor, Bot8012TradeExecutor>();
+            services.AddSingleton<IBotOrderEventHandler, Bot8012OrderEventHandler>();
+            services.AddSingleton<ITradingSignalGenerator, Bot8012SignalGenerator>();
+        }
+
         return services;
     }
 }
