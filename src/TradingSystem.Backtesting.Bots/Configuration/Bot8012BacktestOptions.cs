@@ -36,5 +36,9 @@ public sealed record Bot8012BacktestOptions : ITpOnlyGridBacktestOptions
     
     public decimal TickSize { get; init; } = 0.1m;
     
+    public decimal StopLossDistance { get; init; }
+
+    public decimal MinimumAdx { get; init; }
+
     public bool ForceCloseAtEnd { get; init; } = true;
 }

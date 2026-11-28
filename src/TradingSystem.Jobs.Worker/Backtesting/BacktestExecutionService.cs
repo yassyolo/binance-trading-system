@@ -92,7 +92,8 @@ public sealed class BacktestExecutionService(
                             ExitFeeRate = request.CommissionPercent / 100m,
                             SlippageBasisPoints = request.SlippagePercent * 100m
                         },
-                        parameters)),
+                        parameters),
+                    ct),
                 "1.0.0",
                 interval,
                 ct),

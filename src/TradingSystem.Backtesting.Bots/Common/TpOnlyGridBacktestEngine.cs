@@ -9,10 +9,12 @@ namespace TradingSystem.Backtesting.Bots.Common;
 
 public sealed class TpOnlyGridBacktestEngine(GridSpacingPolicy gridSpacingPolicy)
 {
-    public BotBacktestResult<TOptions> Run<TOptions>(IReadOnlyList<MarketCandle> sourceCandles, IReadOnlyList<HistoricalBotSignal> sourceSignals, TOptions options, CancellationToken ct = default)
+    public BotBacktestResult<TOptions> Run<TOptions>(IReadOnlyList<MarketCandle> sourceCandles, IReadOnlyList<HistoricalBotSignal> sourceSignals, TOptions options, CancellationToken ct = default, decimal stopLossDistance = 0m)
         where TOptions : ITpOnlyGridBacktestOptions
     {
         Validate(sourceCandles, options);
+        if (stopLossDistance < 0 || (stopLossDistance > 0 && stopLossDistance < options.TickSize))
+            throw new ArgumentOutOfRangeException(nameof(stopLossDistance));
        
         var candles = sourceCandles.OrderBy(x => x.OpenTimeUtc).ToArray();
         var signals = sourceSignals.OrderBy(x => x.TimeUtc).ToArray();
@@ -71,6 +73,11 @@ public sealed class TpOnlyGridBacktestEngine(GridSpacingPolicy gridSpacingPolicy
 
                 var takeProfit = BotBacktestMath.RoundToStep(signal.Side == TradeSide.Long ? entry + options.ProfitDistance : entry - options.ProfitDistance, options.TickSize);
 
+                decimal? stopLoss = stopLossDistance == 0 ? null : BotBacktestMath.RoundToStep(
+                    signal.Side == TradeSide.Long ? entry - stopLossDistance : entry + stopLossDistance, options.TickSize);
+                if (stopLoss is <= 0)
+                    throw new ArgumentException("Stop-loss trigger must be positive.", nameof(stopLossDistance));
+
                 balance -= entryFee;
                
                 var position = new Position(
@@ -79,6 +86,7 @@ public sealed class TpOnlyGridBacktestEngine(GridSpacingPolicy gridSpacingPolicy
                     candle.OpenTimeUtc,
                     entry,
                     takeProfit,
+                    stopLoss,
                     options.Quantity,
                     margin,
                     entryFee);
@@ -92,6 +100,14 @@ public sealed class TpOnlyGridBacktestEngine(GridSpacingPolicy gridSpacingPolicy
 
             foreach (var position in active.ToArray())
             {
+                if (position.StopLoss is { } stop
+                    && (position.Side == TradeSide.Long ? candle.Low <= stop : candle.High >= stop))
+                {
+                    var triggerFill = position.Side == TradeSide.Long ? Math.Min(candle.Open, stop) : Math.Max(candle.Open, stop);
+                    Close(position, BotBacktestMath.ExitSlippage(triggerFill, position.Side, options.SlippageBasisPoints), candle.CloseTimeUtc, "STOP_LOSS");
+                    continue;
+                }
+
                 var hit = position.Side == TradeSide.Long
                     ? candle.High >= position.TakeProfit
                     : candle.Low <= position.TakeProfit;
@@ -187,6 +203,7 @@ public sealed class TpOnlyGridBacktestEngine(GridSpacingPolicy gridSpacingPolicy
         DateTime EntryTimeUtc,
         decimal EntryPrice,
         decimal TakeProfit,
+        decimal? StopLoss,
         decimal Quantity,
         decimal Margin,
         decimal EntryFee);

@@ -33,6 +33,7 @@ const tpOnlyGridParameters: ParameterSuggestion[] = [
 export function backtestParameterSuggestions(botName: string): ParameterSuggestion[] {
   switch (botName.trim().toUpperCase()) {
     case 'BOT8012':
+      return [...tpOnlyGridParameters, { name: 'StopLossDistance' }, { name: 'MinimumAdx' }]
     case 'BOT8013':
     case 'BOT8014':
       return tpOnlyGridParameters

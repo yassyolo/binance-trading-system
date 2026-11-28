@@ -7,6 +7,19 @@ namespace TradingSystem.Backtesting.Bots.Bot8012;
 
 public sealed class Bot8012BacktestEngine(TpOnlyGridBacktestEngine tpOnlyGridEngine)
 {
-    public BotBacktestResult<Bot8012BacktestOptions> Run(IReadOnlyList<MarketCandle> candles, IReadOnlyList<HistoricalBotSignal> signals, Bot8012BacktestOptions options)
-        => tpOnlyGridEngine.Run(candles, signals, options);
+    public BotBacktestResult<Bot8012BacktestOptions> Run(
+        IReadOnlyList<MarketCandle> candles,
+        IReadOnlyList<HistoricalBotSignal> signals,
+        Bot8012BacktestOptions options,
+        CancellationToken ct = default)
+    {
+        if (options.MinimumAdx is < 0 or > 100)
+            throw new ArgumentOutOfRangeException(nameof(options.MinimumAdx));
+
+        var eligibleSignals = options.MinimumAdx == 0
+            ? signals
+            : Bot8012TrendFilter.Apply(candles, signals, options.MinimumAdx, ct);
+
+        return tpOnlyGridEngine.Run(candles, eligibleSignals, options, ct, options.StopLossDistance);
+    }
 }
