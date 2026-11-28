@@ -14,6 +14,8 @@ public sealed class BacktestingJobWorker(
     ILogger<BacktestingJobWorker> logger)
     : BackgroundService
 {
+    private static readonly JsonSerializerOptions RequestJsonOptions = new(JsonSerializerDefaults.Web);
+
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         var options = jobOptions.Value;
@@ -58,7 +60,7 @@ public sealed class BacktestingJobWorker(
         {
             await jobQueue.ReportProgressAsync(job.JobId, 5, "Loading historical data", ct);
 
-            var request = JsonSerializer.Deserialize<BacktestRequest>(job.RequestJson, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+            var request = JsonSerializer.Deserialize<BacktestRequest>(job.RequestJson, RequestJsonOptions)
                 ?? throw new ArgumentException("Invalid backtest request.");
 
             var runId = await backtestExecutor.ExecuteAsync(request, settings.Interval, ct);

@@ -15,9 +15,9 @@ public sealed class RunsController(
     [HttpGet]
     [Authorize(Policy = "Viewer")]
     [EnableRateLimiting("read")]
-    public async Task<IActionResult> GetAsync(string? botName, int skip, int take, CancellationToken ct)
+    public async Task<IActionResult> GetAsync(string? botName, int skip, int take, string? runType, CancellationToken ct)
     {
-        var result = await queryStore.GetRunsAsync(new(RequestValidation.Skip(skip), RequestValidation.PageSize(take), botName), ct);
+        var result = await queryStore.GetRunsAsync(new(RequestValidation.Skip(skip), RequestValidation.PageSize(take), botName, RunType: runType), ct);
 
         return Ok(result);
     }

@@ -432,14 +432,15 @@ public sealed class PostgresDashboardStore(
             left join trading.performance_snapshots snapshot
               on snapshot.run_id = run.run_id
             where (@Bot is null or run.bot_name = @Bot)
-            order by run.started_at_utc desc
+              and (@RunType is null or run.run_type = @RunType)
+            order by run.started_at_utc desc, run.run_id desc
             offset @Skip limit @Take;
             """;
 
         return (await command.QueryAsync<RunSummaryDto>(
             new CommandDefinition(
                 sql,
-                new { Bot = q.BotName, q.Skip, Take = Take(q.Take) },
+                new { Bot = q.BotName, q.Skip, Take = Take(q.Take), q.RunType },
                 cancellationToken: ct)))
             .AsList();
     }

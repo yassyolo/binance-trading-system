@@ -121,10 +121,7 @@ export function BacktestRunsTable({
 }: BacktestRunsTableProps) {
   const runs = useRuns(query)
 
-  const backtestRuns =
-    runs.data?.filter(
-      (run) => run.runType.toLowerCase() === 'backtest',
-    ) ?? []
+  const backtestRuns = runs.data ?? []
 
   if (runs.isPending) {
     return (
@@ -155,10 +152,13 @@ export function BacktestRunsTable({
 
   if (backtestRuns.length === 0) {
     return (
-      <EmptyState
-        title="No backtest runs found"
-        description="Completed or persisted backtest runs will appear here."
-      />
+      <div className="space-y-3">
+        <EmptyState
+          title="No backtest runs found"
+          description="Completed or persisted backtest runs will appear here."
+        />
+        {query.skip > 0 && <Button size="sm" onClick={onPrevious}>Previous</Button>}
+      </div>
     )
   }
 

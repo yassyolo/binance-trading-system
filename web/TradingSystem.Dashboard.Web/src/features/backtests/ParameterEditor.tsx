@@ -1,3 +1,4 @@
+import { createRequestId } from '@/api/request-id'
 import { Plus, Trash2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/Button'
@@ -44,7 +45,7 @@ export function ParameterEditor({
     onChange([
       ...rows,
       {
-        id: crypto.randomUUID(),
+        id: createRequestId(),
         name: next?.name ?? '',
         value: next?.defaultValue ?? '',
       },

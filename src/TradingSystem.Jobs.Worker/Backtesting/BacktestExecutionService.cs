@@ -39,23 +39,29 @@ public sealed class BacktestExecutionService(
         if (request.ToUtc <= request.FromUtc)
             throw new ArgumentException("Backtest ToUtc must be after FromUtc.");
 
+        var botName = request.BotName.Trim().ToUpperInvariant();
+        var symbol = request.Symbol.Trim().ToUpperInvariant();
         var fromUtc = NormalizeUtc(request.FromUtc);
         var toUtc = NormalizeUtc(request.ToUtc);
 
-        if (await historicalMarketData.HasGapsAsync(request.Symbol, interval, fromUtc, toUtc, ct))
+        if (await historicalMarketData.HasGapsAsync(symbol, interval, fromUtc, toUtc, ct))
             throw new HistoricalDataUnavailableException("Historical data contains unresolved candle gaps for the requested period.");
 
-        var candles = await historicalMarketData.LoadCandlesAsync(request.Symbol, interval, fromUtc, toUtc, ct);
+        var candles = await historicalMarketData.LoadCandlesAsync(symbol, interval, fromUtc, toUtc, ct);
         if (candles.Count < 2)
             throw new HistoricalDataUnavailableException("Historical candles are missing for the requested period.");
 
-        var signals = await historicalSignalStore.LoadAsync(request.BotName, request.Symbol, fromUtc, toUtc, ct);
-        if (signals.Count == 0)
-            throw new HistoricalDataUnavailableException("No historical signals were found for the requested source and period.");
+        IReadOnlyList<HistoricalBotSignal> signals = [];
+        if (botName != "BOT8016")
+        {
+            signals = await historicalSignalStore.LoadAsync(botName, symbol, fromUtc, toUtc, ct);
+            if (signals.Count == 0)
+                throw new HistoricalDataUnavailableException("No historical signals were found for the requested bot and period.");
+        }
 
         var parameters = request.Parameters ?? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-        return request.BotName.Trim().ToUpperInvariant() switch
+        return botName switch
         {
             "BOT8011" => await SaveAsync(
                 await Get<Bot8011BacktestEngine>().RunAsync(
@@ -63,7 +69,7 @@ public sealed class BacktestExecutionService(
                     ApplyOptions(
                         new Bot8011BacktestOptions
                         {
-                            Symbol = request.Symbol
+                            Symbol = symbol
                         },
                         parameters),
                     candles,
@@ -80,7 +86,7 @@ public sealed class BacktestExecutionService(
                     ApplyOptions(
                         new Bot8012BacktestOptions
                         {
-                            Symbol = request.Symbol,
+                            Symbol = symbol,
                             InitialBalance = request.InitialBalance,
                             EntryFeeRate = request.CommissionPercent / 100m,
                             ExitFeeRate = request.CommissionPercent / 100m,
@@ -98,7 +104,7 @@ public sealed class BacktestExecutionService(
                     ApplyOptions(
                         new Bot8013BacktestOptions
                         {
-                            Symbol = request.Symbol,
+                            Symbol = symbol,
                             InitialBalance = request.InitialBalance,
                             EntryFeeRate = request.CommissionPercent / 100m,
                             ExitFeeRate = request.CommissionPercent / 100m,
@@ -116,7 +122,7 @@ public sealed class BacktestExecutionService(
                     ApplyOptions(
                         new Bot8014BacktestOptions
                         {
-                            Symbol = request.Symbol,
+                            Symbol = symbol,
                             InitialBalance = request.InitialBalance,
                             EntryFeeRate = request.CommissionPercent / 100m,
                             ExitFeeRate = request.CommissionPercent / 100m,
@@ -134,7 +140,7 @@ public sealed class BacktestExecutionService(
                     ApplyOptions(
                         new Bot8015BacktestOptions
                         {
-                            Symbol = request.Symbol,
+                            Symbol = symbol,
                             InitialBalance = request.InitialBalance
                         },
                         parameters),
@@ -150,7 +156,7 @@ public sealed class BacktestExecutionService(
                     ApplyOptions(
                         new Bot8016BacktestOptions
                         {
-                            Symbol = request.Symbol,
+                            Symbol = symbol,
                             EntryTimeframe = interval,
                             ExitTimeframe = interval,
                             InitialBalance = request.InitialBalance

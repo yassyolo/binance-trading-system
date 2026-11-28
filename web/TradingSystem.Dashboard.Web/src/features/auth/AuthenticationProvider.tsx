@@ -1,20 +1,10 @@
-
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode,} from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode,} from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { authenticationExpiredEvent, clearAccessToken, getAccessToken, setAccessToken } from '@/api/auth-token'
 import { getCurrentDashboardUser, loginDashboard } from '@/features/auth/auth.api'
 import type { DashboardLoginRequest,DashboardUser } from '@/features/auth/auth.types'
 
-type AuthenticationStatus = | 'loading' | 'authenticated' | 'anonymous'
-
-interface AuthenticationContextValue {
-  status: AuthenticationStatus
-  user: DashboardUser | null
-  login: (request: DashboardLoginRequest) => Promise<void>
-  logout: () => void
-}
-
-const AuthenticationContext = createContext<AuthenticationContextValue | null>(null)
+import { AuthenticationContext, type AuthenticationStatus } from '@/features/auth/auth-context'
 
 export function AuthenticationProvider({
   children,
@@ -22,7 +12,7 @@ export function AuthenticationProvider({
   children: ReactNode
 }) {
   const queryClient = useQueryClient()
-  const [status, setStatus] = useState<AuthenticationStatus>(getAccessToken() ? 'loading' : 'anonymous',)
+  const [status, setStatus] = useState<AuthenticationStatus>(() => getAccessToken() ? 'loading' : 'anonymous')
   const [user, setUser] = useState<DashboardUser | null>(null)
  
   const becomeAnonymous = useCallback(() => {
@@ -43,20 +33,22 @@ export function AuthenticationProvider({
   }, [becomeAnonymous])
 
   useEffect(() => {
-    if (!getAccessToken()) {
-      setStatus('anonymous')
+    const token = getAccessToken()
+    if (!token)
       return
-    }
 
     const controller = new AbortController()
 
     void getCurrentDashboardUser(controller.signal)
       .then((currentUser) => {
+        if (controller.signal.aborted || getAccessToken() !== token)
+          return
+
         setUser(currentUser)
         setStatus('authenticated')
       })
       .catch(() => {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted && getAccessToken() === token)
           becomeAnonymous()
       })
 
@@ -80,13 +72,4 @@ export function AuthenticationProvider({
     [status, user, login, becomeAnonymous])
 
   return <AuthenticationContext.Provider value={value}> {children} </AuthenticationContext.Provider>
-}
-
-export function useAuthentication() {
-  const context = useContext(AuthenticationContext)
-
-  if (!context)
-    throw new Error('useAuthentication must be used inside AuthenticationProvider.',)
-
-  return context
 }

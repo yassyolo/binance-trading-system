@@ -1,3 +1,4 @@
+import { createRequestId } from '@/api/request-id'
 import { apiRequest } from '@/api/api-client'
 import type { AlertDto, AuditEventDto, AuditFilterOptionsDto, AuditQuery, ComponentHealthDto,} from '@/types/operations'
 
@@ -15,7 +16,7 @@ export function getAlerts(acknowledged: boolean, take: number, signal?: AbortSig
 }
 
 export function acknowledgeAlert(alertId: number) {
-  return apiRequest<void>(`/alerts/${alertId}/acknowledge`, { method: 'POST', headers: { 'X-Idempotency-Key': crypto.randomUUID()}})
+  return apiRequest<void>(`/alerts/${alertId}/acknowledge`, { method: 'POST', headers: { 'X-Idempotency-Key': createRequestId()}})
 }
 
 export function getAuditEvents(query: AuditQuery, signal?: AbortSignal,) {

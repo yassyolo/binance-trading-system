@@ -1,3 +1,4 @@
+import { createRequestId } from '@/api/request-id'
 import { apiRequest } from '@/api/api-client'
 import type { BotCommandDto, BotCommandRequest, BotConfigurationDto, UpdateBotConfigurationRequest} from '@/types/bots'
 
@@ -14,7 +15,7 @@ export function updateBotConfiguration(botName: string, request: UpdateBotConfig
 }
 
 export function sendBotCommand(botName: string, request: BotCommandRequest) {
-  return apiRequest<BotCommandDto>(`/bots/${encodeURIComponent(botName)}/commands`, { method: 'POST', headers: { 'X-Idempotency-Key': crypto.randomUUID() }, body: JSON.stringify(request)})
+  return apiRequest<BotCommandDto>(`/bots/${encodeURIComponent(botName)}/commands`, { method: 'POST', headers: { 'X-Idempotency-Key': createRequestId() }, body: JSON.stringify(request)})
 }
 
 export function getBotCommands(botName: string, take = 25, signal?: AbortSignal,) {

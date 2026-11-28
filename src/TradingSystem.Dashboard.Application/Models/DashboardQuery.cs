@@ -7,4 +7,5 @@ public sealed record DashboardQuery(
     string? Symbol = null, 
     DateTime? FromUtc = null, 
     DateTime? ToUtc = null,
-    string? Status = null);
+    string? Status = null,
+    string? RunType = null);

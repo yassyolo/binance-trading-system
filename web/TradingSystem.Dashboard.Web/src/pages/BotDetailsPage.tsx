@@ -99,7 +99,7 @@ export function BotDetailsPage() {
         </PageSection>
 
         <PageSection title="Configuration">
-          <BotConfigurationForm configuration={bot} />
+          <BotConfigurationForm key={bot.botName} configuration={bot} />
         </PageSection>
 
         <PageSection title="Command history">

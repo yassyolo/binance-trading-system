@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { RotateCcw, Save } from 'lucide-react'
 import { ApiError } from '@/api/api-error'
@@ -56,21 +56,21 @@ function optionalNumber(value: string) {
 export function BotConfigurationForm({
   configuration,
 }: BotConfigurationFormProps) {
-  const [form, setForm] = useState(() => fromConfiguration(configuration))
+  const [draft, setDraft] = useState<{ version: number; form: FormState } | null>(null)
   const mutation = useUpdateBotConfiguration(configuration.botName)
-
-  useEffect(() => {
-    setForm(fromConfiguration(configuration))
-  }, [configuration])
+  const form = draft?.form ?? fromConfiguration(configuration)
 
   const error = mutation.error instanceof ApiError ? mutation.error : null
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((current) => ({ ...current, [key]: value }))
+    setDraft((current) => ({
+      version: current?.version ?? configuration.version,
+      form: { ...(current?.form ?? fromConfiguration(configuration)), [key]: value },
+    }))
   }
 
   function reset() {
-    setForm(fromConfiguration(configuration))
+    setDraft(null)
     mutation.reset()
   }
 
@@ -78,7 +78,7 @@ export function BotConfigurationForm({
     event.preventDefault()
 
     mutation.mutate({
-      expectedVersion: configuration.version,
+      expectedVersion: draft?.version ?? configuration.version,
       strategyType: form.strategyType.trim(),
       symbol: form.symbol.trim().toUpperCase(),
       environment: form.environment,
@@ -92,7 +92,7 @@ export function BotConfigurationForm({
       orderSideLimit: optionalNumber(form.orderSideLimit),
       cooldownSeconds: Number(form.cooldownSeconds),
       reason: form.reason.trim(),
-    })
+    }, { onSuccess: () => setDraft(null) })
   }
 
   return (
