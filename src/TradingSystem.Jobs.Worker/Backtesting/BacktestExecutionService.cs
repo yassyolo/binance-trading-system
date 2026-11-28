@@ -78,10 +78,21 @@ public sealed class BacktestExecutionService(
                 SlippageBasisPoints = request.SlippagePercent * 100m
             }, parameters)
             : null;
+        var bot8014Options = botName == "BOT8014"
+            ? ApplyOptions(new Bot8014BacktestOptions
+            {
+                Symbol = symbol,
+                InitialBalance = request.InitialBalance,
+                EntryFeeRate = request.CommissionPercent / 100m,
+                ExitFeeRate = request.CommissionPercent / 100m,
+                SlippageBasisPoints = request.SlippagePercent * 100m
+            }, parameters)
+            : null;
         var compression = string.Equals(bot8012Options?.EntryMode, Bot8012BacktestOptions.CompressionMode, StringComparison.OrdinalIgnoreCase);
         var narrowRange = string.Equals(bot8013Options?.EntryMode, Bot8013BacktestOptions.NarrowRangeMode, StringComparison.OrdinalIgnoreCase);
+        var bollingerAdx = string.Equals(bot8014Options?.EntryMode, Bot8014BacktestOptions.BollingerAdxMode, StringComparison.OrdinalIgnoreCase);
         IReadOnlyList<HistoricalBotSignal> signals = [];
-        if (botName != "BOT8016" && !compression && !narrowRange)
+        if (botName != "BOT8016" && !compression && !narrowRange && !bollingerAdx)
         {
             signals = await historicalSignalStore.LoadAsync(botName, symbol, fromUtc, toUtc, ct);
             if (signals.Count == 0)
@@ -123,20 +134,8 @@ public sealed class BacktestExecutionService(
                 ct),
 
             "BOT8014" => await SaveAsync(
-                Get<Bot8014BacktestEngine>().Run(
-                    candles,
-                    signals,
-                    ApplyOptions(
-                        new Bot8014BacktestOptions
-                        {
-                            Symbol = symbol,
-                            InitialBalance = request.InitialBalance,
-                            EntryFeeRate = request.CommissionPercent / 100m,
-                            ExitFeeRate = request.CommissionPercent / 100m,
-                            SlippageBasisPoints = request.SlippagePercent * 100m
-                        },
-                        parameters)),
-                "1.0.0",
+                Get<Bot8014BacktestEngine>().Run(candles, signals, bot8014Options!, ct),
+                bollingerAdx ? "bollinger-adx-backtest-v1" : "1.0.0",
                 interval,
                 ct),
 

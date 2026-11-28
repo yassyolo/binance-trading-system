@@ -4,6 +4,11 @@ namespace TradingSystem.Backtesting.Bots.Configuration;
 
 public sealed record Bot8014BacktestOptions : ITpOnlyGridBacktestOptions
 {
+    public const string GridMode = "Grid";
+    public const string BollingerAdxMode = "BollingerAdx";
+
+    public string EntryMode { get; init; } = GridMode;
+
     public string BotName{ get; init; } = "BOT8014";
     
     public string Symbol{ get; init; } = "BTCUSDC";
