@@ -9,5 +9,7 @@ public enum PositionMode
     Hedge = 5,
     VolatilityCompression = 6,
     NarrowRange = 7,
-    BollingerAdx = 8
+    BollingerAdx = 8,
+    RsiReversion = 9,
+    KeltnerReversion = 10
 }

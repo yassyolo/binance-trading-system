@@ -18,6 +18,7 @@ using TradingSystem.BotRuntime.Configuration.Contracts;
 using TradingSystem.Domain.Enums;
 using TradingSystem.Domain.MarketData;
 using TradingSystem.Domain.Positions;
+using TradingSystem.Strategies.Reversion;
 
 namespace StrategyService.Bots.Common.Trailing;
 
@@ -40,26 +41,31 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
     where TLegacyExecutor : class, IBotTradeExecutor
     where TLegacyEvents : class, IBotOrderEventHandler
 {
-    private static readonly string[] TrailingBots = ["BOT8012", "BOT8013", "BOT8014"];
+    private static readonly string[] TrailingBots = ["BOT8012", "BOT8013", "BOT8014", "BOT8015", "BOT8016"];
     private static readonly TimeSpan Cooldown = TimeSpan.FromHours(2);
-    private static readonly TimeSpan MaximumHold = TimeSpan.FromDays(7);
+
     public string BotName => signals.BotName;
 
-    private bool IsDemoEndpoint => Uri.TryCreate(binanceOptions.Value.BaseUrl, UriKind.Absolute, out var endpoint)
-        && endpoint.Scheme == Uri.UriSchemeHttps && endpoint.Host == "demo-fapi.binance.com";
+    private string? EndpointEnvironment => Uri.TryCreate(binanceOptions.Value.BaseUrl, UriKind.Absolute, out var endpoint)
+        && endpoint.Scheme == Uri.UriSchemeHttps ? endpoint.Host switch
+        {
+            "demo-fapi.binance.com" => "Demo",
+            "fapi.binance.com" when signals.AllowsProduction => "Production",
+            _ => null
+        } : null;
 
     public async Task<TradeExecutionResult> OpenAsync(string symbol, PositionSide side, string? source, CancellationToken ct)
     {
         var configuration = await configurations.GetAsync(BotName, ct);
-        if (!IsDemoEndpoint || configuration is null
-            || !configuration.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase)
+        if (EndpointEnvironment is not { } environment || configuration is null
+            || !configuration.Environment.Equals(environment, StringComparison.OrdinalIgnoreCase)
             || !configuration.SignalSource.Equals("Internal", StringComparison.OrdinalIgnoreCase)
             || !symbol.Equals(signals.Symbol, StringComparison.OrdinalIgnoreCase)
             || !symbol.Equals(configuration.Symbol, StringComparison.OrdinalIgnoreCase)
             || !symbol.Equals(BotMarketRestrictions.BitcoinUsdc, StringComparison.OrdinalIgnoreCase)
             || source != signals.SignalSource
             || (side == PositionSide.Long ? !configuration.EnableLong : !configuration.EnableShort))
-            return TradeExecutionResult.Failure($"{BotName} accepts internal BTCUSDC signals on Binance Demo.");
+            return TradeExecutionResult.Failure($"{BotName} requires an internal BTCUSDC signal and matching Binance environment.");
 
         await using var guard = await LockAsync(ct);
         if (guard is null)
@@ -93,7 +99,7 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
         if (entry.StopDistance <= filters.TickSize)
             return TradeExecutionResult.Failure("Stop distance is below the exchange increment.");
 
-        var requestedQuantity = configuration.Quantity;
+        var requestedQuantity = signals.RewardMultiple.HasValue ? Math.Min(configuration.Quantity, Bot8015RsiReversion.MaximumQuantity) : configuration.Quantity;
         decimal? markPrice = null;
         if (signals.InitialRiskBudget is { } budget)
         {
@@ -101,7 +107,9 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
             if (markPrice <= 0 || filters.MinNotional <= 0)
                 return TradeExecutionResult.Failure("Could not verify the mark price or minimum order value.");
 
-            requestedQuantity = InitialStopRisk.LimitQuantity(requestedQuantity, budget, entry.StopDistance, filters.TickSize, markPrice.Value);
+            requestedQuantity = signals.RewardMultiple.HasValue
+                ? Math.Min(requestedQuantity, budget / (entry.StopDistance + filters.TickSize + markPrice.Value * Bot8015RsiReversion.CostRate))
+                : InitialStopRisk.LimitQuantity(requestedQuantity, budget, entry.StopDistance, filters.TickSize, markPrice.Value);
         }
 
         var quantity = await exchangeInfo.RoundQuantityAsync(signals.Symbol, requestedQuantity, ct);
@@ -144,8 +152,8 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
 
     public async Task<TradeExecutionResult> CloseAsync(string id, string reason, CancellationToken ct)
     {
-        if (!IsDemoEndpoint)
-            return TradeExecutionResult.Failure("The trailing strategy requires a Binance Demo endpoint.");
+        if (EndpointEnvironment is null)
+            return TradeExecutionResult.Failure("The trailing strategy requires a supported Binance endpoint.");
 
         await using var guard = await LockAsync(ct);
         if (guard is null)
@@ -166,7 +174,7 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
 
     public async Task MaintainAsync(CancellationToken ct)
     {
-        if (!IsDemoEndpoint)
+        if (EndpointEnvironment is null)
             return;
         await using var guard = await LockAsync(ct);
         if (guard is null)
@@ -221,7 +229,8 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
             decimal? trailClose = null;
             try
             {
-                trailClose = await signals.GetTrailingCloseAsync(position.Side, position.ParentFilledAtUtc ?? position.CreatedAtUtc, ct);
+                if (signals.RewardMultiple is null)
+                    trailClose = await signals.GetTrailingCloseAsync(position.Side, position.ParentFilledAtUtc ?? position.CreatedAtUtc, ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -232,10 +241,35 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
         }
     }
 
-    public Task HandleTpFilledAsync(string id, decimal qty, CancellationToken ct) => legacyEvents.HandleTpFilledAsync(id, qty, ct);
-    public Task HandleTpTerminalAsync(string id, string status, CancellationToken ct) => legacyEvents.HandleTpTerminalAsync(id, status, ct);
-    public Task HandleStop3TriggeredAsync(string id, CancellationToken ct) => Task.CompletedTask;
-    public Task HandleSlTriggeredAsync(string id, CancellationToken ct) => MaintainAsync(ct);
+    public async Task HandleTpFilledAsync(string id, decimal qty, CancellationToken ct)
+    {
+        var position = await positions.GetAsync(BotName, id, ct);
+        if (position?.Mode == signals.Mode)
+            await MaintainAsync(ct);
+        else
+            await legacyEvents.HandleTpFilledAsync(id, qty, ct);
+    }
+    public async Task HandleTpTerminalAsync(string id, string status, CancellationToken ct)
+    {
+        var position = await positions.GetAsync(BotName, id, ct);
+        if (position?.Mode != signals.Mode)
+            await legacyEvents.HandleTpTerminalAsync(id, status, ct);
+    }
+    public async Task HandleStop3TriggeredAsync(string id, CancellationToken ct)
+    {
+        if (signals.RewardMultiple.HasValue &&
+            (await positions.GetAsync(BotName, id, ct)) is { } position && position.Mode != signals.Mode)
+            await legacyEvents.HandleStop3TriggeredAsync(id, ct);
+    }
+
+    public async Task HandleSlTriggeredAsync(string id, CancellationToken ct)
+    {
+        if (signals.RewardMultiple.HasValue &&
+            (await positions.GetAsync(BotName, id, ct)) is { } position && position.Mode != signals.Mode)
+            await legacyEvents.HandleSlTriggeredAsync(id, ct);
+        else
+            await MaintainAsync(ct);
+    }
 
     private static bool IsOrderNotFound(BinanceApiException exception)
     {
@@ -251,7 +285,7 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
     }
 
     private Task<IAsyncDisposable?> LockAsync(CancellationToken ct)
-        => locks.TryAcquireAsync("DEMO", "btc-trailing-execution", TimeSpan.FromMinutes(2), ct);
+        => locks.TryAcquireAsync(EndpointEnvironment!, "btc-trailing-execution", TimeSpan.FromMinutes(2), ct);
 
     private async Task RegisterFillAsync(BotPosition position, BinanceOrderResult fill, CancellationToken ct)
     {
@@ -285,7 +319,7 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
             return;
         }
 
-        if (clock.UtcNow - (position.ParentFilledAtUtc ?? position.CreatedAtUtc) >= MaximumHold)
+        if (clock.UtcNow - (position.ParentFilledAtUtc ?? position.CreatedAtUtc) >= signals.MaximumPositionHold)
         {
             await ClosePositionAsync(position, "TIME_LIMIT", ct);
             return;
@@ -342,6 +376,13 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
 
         if (current is null)
             throw new InvalidOperationException("Could not resolve the active stop.");
+
+        if (signals.RewardMultiple is { } multiple &&
+            !await EnsureTargetAsync(position, size, entry + direction * distance * multiple, exposure.MarkPrice, ct))
+        {
+            await ClosePositionAsync(position, "TARGET_UNAVAILABLE_OR_CROSSED", ct);
+            return;
+        }
 
         position.SlOrderId = current.AlgoOrderId;
         position.SlClientId = current.ClientAlgoId;
@@ -403,7 +444,7 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
         var exposure = all.SingleOrDefault(p => p.PositionSide == side && p.PositionAmount != 0);
         if (all.Any(p => p.PositionSide != side && p.PositionAmount != 0)
             || (exposure is not null && Math.Abs(exposure.PositionAmount) > position.Quantity))
-            throw new InvalidOperationException("Unexpected shared BTCUSDC exposure. Review the Demo account before continuing.");
+            throw new InvalidOperationException("Unexpected shared BTCUSDC exposure. Review the Binance account before continuing.");
         return exposure;
     }
 
@@ -413,11 +454,55 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
             && bot == BotName && role == "SL" && id == position.ShortId
             && s.OrderType == "STOP_MARKET" && s.PositionSide == BinanceOrderSide.Position(position.Side)).ToArray();
 
+    private async Task<bool> EnsureTargetAsync(BotPosition position, decimal size, decimal target, decimal mark, CancellationToken ct)
+    {
+        var trigger = await exchangeInfo.RoundPriceAsync(position.Symbol, target, ct);
+        if (trigger <= 0 || mark <= 0 || (position.Side == PositionSide.Long ? mark >= trigger : mark <= trigger))
+            return false;
+
+        var targets = await FindTargetsAsync(position, ct);
+        if (targets.Length == 0)
+        {
+            var clientId = BinanceClientOrderId.Create(BotName, "TP", position.ShortId);
+            try
+            {
+                await orders.PlaceTakeProfitMarketAlgoOrderAsync(position.Symbol, BinanceOrderSide.Close(position.Side),
+                    BinanceOrderSide.Position(position.Side), size, trigger, clientId, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogWarning(ex, "Checking account after uncertain target placement {ClientId}.", clientId);
+            }
+            targets = await FindTargetsAsync(position, ct);
+        }
+
+        if (targets.Length != 1 || targets[0].Quantity != size || targets[0].TriggerPrice != trigger)
+            return false;
+
+        position.TpClientId = targets[0].ClientAlgoId;
+        position.TpOrderId = targets[0].AlgoOrderId;
+        position.TpPrice = targets[0].TriggerPrice;
+        position.TpStatus = targets[0].Status;
+        return true;
+    }
+
+    private async Task<BinanceOpenAlgoOrder[]> FindTargetsAsync(BotPosition position, CancellationToken ct)
+        => (await orders.GetOpenAlgoOrdersAsync(position.Symbol, ct)).Where(s =>
+            BinanceClientOrderId.TryParse(s.ClientAlgoId, out var bot, out var role, out var id)
+            && bot == BotName && role == "TP" && id == position.ShortId
+            && s.OrderType == "TAKE_PROFIT_MARKET" && s.PositionSide == BinanceOrderSide.Position(position.Side)
+            && s.Side == BinanceOrderSide.Close(position.Side) && s.WorkingType == "MARK_PRICE" && s.Status == "NEW").ToArray();
+
     private async Task MarkFlatAsync(BotPosition position, string reason, CancellationToken ct)
     {
         foreach (var stop in await FindStopsAsync(position, ct))
             if (!await safeOrders.SafeCancelAlgoAsync(position.Symbol, stop.AlgoOrderId, stop.ClientAlgoId, ct))
                 throw new InvalidOperationException($"Could not cancel trailing-position stop {stop.ClientAlgoId} after close.");
+
+        if (signals.RewardMultiple.HasValue)
+            foreach (var target in await FindTargetsAsync(position, ct))
+                if (!await safeOrders.SafeCancelAlgoAsync(position.Symbol, target.AlgoOrderId, target.ClientAlgoId, ct))
+                    throw new InvalidOperationException($"Could not cancel target {target.ClientAlgoId} after close.");
 
         position.MarkClosed(reason, clock.UtcNow);
         await positions.SaveAsync(position, ct);

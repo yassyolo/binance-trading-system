@@ -10,6 +10,7 @@
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="../TradingSystem.JobOrchestration/TradingSystem.JobOrchestration.csproj" />
+		<ProjectReference Include="../../Strategies/TradingSystem.Indicators/TradingSystem.Indicators.csproj" />
 		<ProjectReference Include="../../Infrastructure/TradingSystem.Persistence.PostgreSql/TradingSystem.Persistence.PostgreSql.csproj" />
 		<ProjectReference Include="../TradingSystem.Backtesting.Bots/TradingSystem.Backtesting.Bots.csproj" />
 		<ProjectReference Include="../TradingSystem.Analytics/TradingSystem.Analytics.csproj" />

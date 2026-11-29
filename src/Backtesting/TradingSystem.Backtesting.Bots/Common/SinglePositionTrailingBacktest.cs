@@ -16,7 +16,11 @@ internal static class SinglePositionTrailingBacktest
         Func<MarketCandle[], CancellationToken, Dictionary<DateTime, Entry>> findEntries,
         CancellationToken ct,
         decimal? initialRiskBudget = null,
-        decimal minimumNotional = 0m)
+        decimal minimumNotional = 0m,
+        decimal? rewardMultiple = null,
+        TimeSpan? maximumHold = null,
+        decimal? budgetCostRate = null,
+        IReadOnlyDictionary<DateTime, decimal>? fundingRates = null)
         where TOptions : ITpOnlyGridBacktestOptions
     {
         if (initialRiskBudget is <= 0)
@@ -48,14 +52,18 @@ internal static class SinglePositionTrailingBacktest
         {
             ct.ThrowIfCancellationRequested();
             var candle = candles[i];
+            if (position is { } held && fundingRates?.TryGetValue(candle.OpenTimeUtc, out var rate) == true)
+                position = held with { Funding = held.Funding - Direction(held.Side) * rate * candle.Open * held.Quantity };
+
             if (entries.TryGetValue(candle.OpenTimeUtc, out var candidate))
             {
                 var signal = candidate.Signal;
                 var enabled = signal.Side == TradeSide.Long ? options.EnableLong : options.EnableShort;
                 var entry = BotBacktestMath.EntrySlippage(candle.Open, signal.Side, options.SlippageBasisPoints);
                 var quantity = initialRiskBudget is { } budget
-                    ? BotBacktestMath.RoundDown(InitialStopRisk.LimitQuantity(options.Quantity, budget,
-                        candidate.Distance, options.TickSize, entry), 0.001m)
+                    ? BotBacktestMath.RoundDown(budgetCostRate is { } costRate
+                        ? Math.Min(options.Quantity, budget / (candidate.Distance + options.TickSize + entry * costRate))
+                        : InitialStopRisk.LimitQuantity(options.Quantity, budget, candidate.Distance, options.TickSize, entry), 0.001m)
                     : options.Quantity;
                 var fee = entry * quantity * options.EntryFeeRate;
                 var reason = !enabled ? "SIDE_DISABLED"
@@ -70,7 +78,9 @@ internal static class SinglePositionTrailingBacktest
                     var side = Direction(signal.Side);
                     var distance = candidate.Distance;
                     position = new(Guid.NewGuid().ToString("N"), signal.Side, candle.OpenTimeUtc,
-                        entry, fee, distance, entry - side * distance, quantity);
+                        entry, fee, distance,
+                        rewardMultiple.HasValue ? BotBacktestMath.RoundDown(entry - side * distance, options.TickSize) : entry - side * distance,
+                        quantity);
                     balance -= fee;
                     executions.Add(new(position.Id, candle.OpenTimeUtc, "ENTRY", signal.Side, entry, quantity, 0, fee, signal.Source));
                 }
@@ -84,19 +94,25 @@ internal static class SinglePositionTrailingBacktest
             {
                 var side = Direction(open.Side);
                 var stopped = side > 0 ? candle.Low <= open.Stop : candle.High >= open.Stop;
-                var expired = candle.OpenTimeUtc - open.OpenedAt >= MaximumHold;
+                var target = rewardMultiple is { } multiple
+                    ? BotBacktestMath.RoundDown(open.Entry + side * open.Distance * multiple, options.TickSize)
+                    : (decimal?)null;
+                var targetReached = target is { } trigger && (side > 0 ? candle.High >= trigger : candle.Low <= trigger);
+                var expired = candle.OpenTimeUtc - open.OpenedAt >= (maximumHold ?? MaximumHold);
                 var ended = options.ForceCloseAtEnd && i == candles.Length - 1;
                 var rawPrice = stopped
                     ? side > 0 ? Math.Min(candle.Open, open.Stop) : Math.Max(candle.Open, open.Stop)
-                    : candle.Close;
+                    : targetReached ? target!.Value : candle.Close;
                 var price = BotBacktestMath.ExitSlippage(rawPrice, open.Side, options.SlippageBasisPoints);
                 var exitFee = price * open.Quantity * options.ExitFeeRate;
                 var gross = BotBacktestMath.UnrealizedPnl(open.Side, open.Entry, price, open.Quantity);
+                gross += open.Funding;
                 currentEquity += gross - exitFee;
 
-                if (stopped || expired || ended)
+                if (stopped || targetReached || expired || ended)
                 {
-                    var reason = stopped ? "TRAILING_STOP" : expired ? "TIME_LIMIT" : "BACKTEST_END";
+                    var reason = stopped ? (rewardMultiple.HasValue ? "STOP_LOSS" : "TRAILING_STOP")
+                        : targetReached ? "TAKE_PROFIT" : expired ? "TIME_LIMIT" : "BACKTEST_END";
                     balance = currentEquity;
                     availableAt = candle.OpenTimeUtc + Cooldown;
                     position = null;
@@ -109,7 +125,7 @@ internal static class SinglePositionTrailingBacktest
                         PartialTakeProfitReached = false
                     });
                 }
-                else if (candle.OpenTimeUtc.Minute == 59)
+                else if (!rewardMultiple.HasValue && candle.OpenTimeUtc.Minute == 59)
                 {
                     // The revised stop becomes effective on the next minute.
                     var revised = candle.Close - side * open.Distance;
@@ -139,5 +155,5 @@ internal static class SinglePositionTrailingBacktest
     private static int Direction(TradeSide side) => side == TradeSide.Long ? 1 : -1;
 
     internal sealed record Entry(HistoricalBotSignal Signal, decimal Distance, string Reason);
-    private sealed record Position(string Id, TradeSide Side, DateTime OpenedAt, decimal Entry, decimal EntryFee, decimal Distance, decimal Stop, decimal Quantity);
+    private sealed record Position(string Id, TradeSide Side, DateTime OpenedAt, decimal Entry, decimal EntryFee, decimal Distance, decimal Stop, decimal Quantity, decimal Funding = 0);
 }

@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8016.Configuration;
+using StrategyService.Bots.Common.Trailing;
 using TradingSystem.Application.Execution.Contracts;
 using TradingSystem.Application.Orders;
 using TradingSystem.Application.Positions.Contracts;
@@ -23,10 +24,9 @@ public static class DependencyInjection
         services.AddSingleton<Bot8016OrderExecutionService>();
         services.AddSingleton<Bot8016EntryCoordinator>();
         services.AddSingleton<Bot8016PositionLifecycleService>();
-        services.AddSingleton<ITradingStrategy, Bot8016Strategy>();
-        services.AddSingleton<IBotTradeExecutor, Bot8016TradeExecutor>();
+        services.AddDemoTrailingBot<Bot8016KeltnerSignals, Bot8016TradeExecutor, Bot8016OrderEventHandler>("BOT8016", "4h");
         services.AddSingleton<IBotActivePositionProvider, Bot8016ActivePositionProvider>();
-        services.AddSingleton<IBotOrderEventHandler, Bot8016OrderEventHandler>();
+
         services.AddHostedService<Bot8016RedisMarketSubscriber>();
         return services;
     }

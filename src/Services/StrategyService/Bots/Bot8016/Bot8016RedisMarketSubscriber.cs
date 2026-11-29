@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 using StrategyService.Bots.Bot8016.Configuration;
 using StrategyService.Bots.Bot8016.Models;
@@ -12,7 +12,6 @@ public sealed class Bot8016RedisMarketSubscriber(
     IConnectionMultiplexer redis,
     IOptions<Bot8016Options> options,
     Bot8016MarketState state,
-    Bot8016EntryCoordinator entry,
     Bot8016PositionLifecycleService lifecycle,
     ILogger<Bot8016RedisMarketSubscriber> logger)
     : BackgroundService
@@ -21,8 +20,6 @@ public sealed class Bot8016RedisMarketSubscriber(
 
     private readonly Bot8016Options _options = options.Value;
     private readonly SemaphoreSlim _processingGate = new(1, 1);
-    private Bot8016Candle? _pendingEntryCandle;
-    private long _lastProcessedEntryCloseTime;
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -91,7 +88,7 @@ public sealed class Bot8016RedisMarketSubscriber(
             if (!message.HasValue || ct.IsCancellationRequested)
                 return;
 
-            await ProcessWithGateAsync(() => ProcessIndicatorAsync(indicatorChannel, message.ToString(), ct), "indicator", message.ToString(), ct);
+            await ProcessWithGateAsync(() => { ProcessIndicator(message.ToString()); return Task.CompletedTask; }, "indicator", message.ToString(), ct);
         });
 
         subscribedChannels.Add(indicatorChannel);
@@ -149,7 +146,7 @@ public sealed class Bot8016RedisMarketSubscriber(
         }
     }
    
-    private async Task ProcessIndicatorAsync(RedisChannel channel, string json, CancellationToken cancellationToken)
+    private void ProcessIndicator(string json)
     {
         var indicator = ParseIndicator(json);
         if (indicator is null)
@@ -171,7 +168,6 @@ public sealed class Bot8016RedisMarketSubscriber(
 
         state.UpdateIndicator(indicator);
 
-        await TryProcessPendingEntryAsync(indicator, cancellationToken);
     }
 
     private async Task ProcessCandleAsync(string json, CancellationToken ct)
@@ -194,57 +190,9 @@ public sealed class Bot8016RedisMarketSubscriber(
 
         state.UpdateCandle(candle);
 
-        if (IsEntryTimeframe(candle))
-            await ProcessEntryCandleAsync(candle, ct);
 
         if (IsExitTimeframe(candle))
             await ProcessExitCandleAsync(candle, ct);
-    }
-
-    private async Task ProcessEntryCandleAsync(Bot8016Candle candle, CancellationToken cancellationToken)
-    {
-        if (candle.CloseTime <= _lastProcessedEntryCloseTime)
-        {
-            logger.LogInformation("BOT8016 entry candle ignored because it was already processed. CloseTime = {CloseTime}, LastProcessed = {LastProcessed}", candle.CloseTime, _lastProcessedEntryCloseTime);
-
-            return;
-        }
-
-        _pendingEntryCandle = candle;
-        await TryProcessPendingEntryAsync(state.GetIndicator(), cancellationToken);
-    }
-
-    private async Task TryProcessPendingEntryAsync(Bot8016IndicatorSnapshot? indicator, CancellationToken cancellationToken)
-    {
-        var candle = _pendingEntryCandle;
-        if (candle is null)
-            return;
-
-        if (candle.CloseTime <= _lastProcessedEntryCloseTime)
-        {
-            _pendingEntryCandle = null;
-            return;
-        }
-
-        if (indicator is null || indicator.CandleCloseTime < candle.CloseTime)
-            return;
-
-        if (indicator.CandleCloseTime > candle.CloseTime)
-        {
-            _pendingEntryCandle = null;
-            return;
-        }
-
-        if (!IsFresh(indicator))
-        {
-            _pendingEntryCandle = null;
-            return;
-        }
-
-        _lastProcessedEntryCloseTime = candle.CloseTime;
-        _pendingEntryCandle = null;
-
-        await entry.ProcessAsync(candle, indicator, cancellationToken);
     }
 
     private async Task ProcessExitCandleAsync(Bot8016Candle candle, CancellationToken ct)

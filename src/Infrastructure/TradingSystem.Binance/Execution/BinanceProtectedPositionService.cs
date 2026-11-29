@@ -25,7 +25,8 @@ public sealed class BinanceProtectedPositionService(
         decimal quantity,
         decimal tpPercent,
         decimal stopDistance,
-        CancellationToken ct)
+        CancellationToken ct,
+        decimal? absoluteStop = null)
     {
         var id = BinanceClientOrderId.NewShortId();
         var parentId = BinanceClientOrderId.Create(bot, "P", id);
@@ -65,7 +66,9 @@ public sealed class BinanceProtectedPositionService(
                 : entry + stopDistance;
 
             var tp = await exchangeInfo.RoundPriceAsync(symbol, tpRaw, ct);
-            var sl = await exchangeInfo.RoundPriceAsync(symbol, slRaw, ct);
+            var sl = await exchangeInfo.RoundPriceAsync(symbol, absoluteStop ?? slRaw, ct);
+            if (sl <= 0 || (side == PositionSide.Long ? sl >= entry : sl <= entry))
+                throw new InvalidOperationException("Initial stop is invalid at the executed entry price.");
             var tpQty = await exchangeInfo.RoundQuantityAsync(symbol, filledQuantity / 2m, ct);
 
             if (tpQty <= 0)

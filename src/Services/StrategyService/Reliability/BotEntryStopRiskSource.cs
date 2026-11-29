@@ -1,8 +1,6 @@
 using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8011.Configuration;
-using StrategyService.Bots.Bot8015.Configuration;
-using StrategyService.Bots.Bot8016;
-using StrategyService.Bots.Bot8016.Configuration;
+
 using StrategyService.Bots.Common.Trailing;
 using TradingSystem.Application.Risk.Models;
 using TradingSystem.Application.Strategies.Contracts;
@@ -17,9 +15,7 @@ namespace StrategyService.Reliability;
 
 public sealed class BotEntryStopRiskSource(
     IOptions<Bot8011Options> bot11,
-    IOptions<Bot8015Options> bot15,
-    IOptions<Bot8016Options> bot16,
-    Bot8016SignalContextStore bot16Signals,
+
     IEnumerable<ITradingStrategy> strategies,
     BinanceExchangeInfoService exchangeInfo,
     IBinanceFuturesOrderClient orders,
@@ -31,8 +27,8 @@ public sealed class BotEntryStopRiskSource(
         var plan = signal.BotName.ToUpperInvariant() switch
         {
             "BOT8011" => new EntryStopRisk(bot11.Value.InitialStopLossDistance, bot11.Value.Quantity),
-            "BOT8015" => new EntryStopRisk(bot15.Value.InitialStopLoss, bot15.Value.Quantity),
-            "BOT8016" => GetBot16Plan(context),
+
+
             _ => await GetTrailingPlanAsync(context, ct)
         };
 
@@ -49,18 +45,6 @@ public sealed class BotEntryStopRiskSource(
 
         // Budget for adverse tick rounding on either side.
         return plan with { StopDistance = plan.StopDistance + filters.TickSize, ExchangeLeverage = leverage };
-    }
-
-    private EntryStopRisk? GetBot16Plan(RiskEvaluationContext context)
-    {
-        var signal = context.Signal;
-        if (!bot16Signals.TryGet(signal.SignalId, out var entry) || entry.Side != signal.Side)
-            return null;
-        var isLong = signal.Side == PositionSide.Long;
-        var stop = isLong ? entry.Candle.Low : entry.Candle.High;
-        var distance = stop <= 0 ? bot16.Value.InitialStopLossFallback
-            : isLong ? context.MarkPrice - stop : stop - context.MarkPrice;
-        return new(distance, bot16.Value.Quantity);
     }
 
     private async Task<EntryStopRisk?> GetTrailingPlanAsync(RiskEvaluationContext context, CancellationToken ct)

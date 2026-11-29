@@ -24,6 +24,11 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
     public abstract string SignalSource { get; }
     public abstract PositionMode Mode { get; }
     public virtual decimal? InitialRiskBudget => null;
+    public virtual int CandleHours => 1;
+    public virtual bool AllowsProduction => false;
+    public virtual decimal? RewardMultiple => null;
+    public virtual TimeSpan MaximumPositionHold => TimeSpan.FromDays(7);
+    public string CandleInterval => $"{CandleHours}h";
     protected abstract string EntryReason { get; }
     protected abstract TrailingEntry? FindEntry(MarketCandle[] history, DateTime end, CancellationToken ct);
 
@@ -32,7 +37,7 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
 
     public async ValueTask<GeneratedTradingSignal?> GenerateAsync(MarketIndicatorSnapshot snapshot, CancellationToken ct)
     {
-        if (snapshot.Interval != "1h")
+        if (snapshot.Interval != CandleInterval)
             return null;
 
         var (last, entry) = await ReadHourAsync(ct);
@@ -41,7 +46,7 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
 
         return new(Guid.NewGuid().ToString("N"), BotName, StrategyVersion, last.Symbol,
             entry.Side == PositionSide.Long ? "LONG" : "SHORT", SignalSource,
-            last.CloseTimeUtc, last.OpenTimeUtc, "1h", last.Close,
+            last.CloseTimeUtc, last.OpenTimeUtc, CandleInterval, last.Close,
             EntryReason, new Dictionary<string, object?>());
     }
 
@@ -50,7 +55,8 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
         ct.ThrowIfCancellationRequested();
         var side = context.Signal.Side;
         var config = context.RuntimeConfiguration;
-        var allowed = config is not null && config.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase)
+        var allowed = config is not null && (config.Environment.Equals("Demo", StringComparison.OrdinalIgnoreCase)
+            || (AllowsProduction && config.Environment.Equals("Production", StringComparison.OrdinalIgnoreCase)))
             && config.SignalSource.Equals("Internal", StringComparison.OrdinalIgnoreCase)
             && context.Signal.Source == SignalSource && context.ActivePositions.Count == 0
             && (side == PositionSide.Long ? config.EnableLong : config.EnableShort);
@@ -82,17 +88,17 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
         try
         {
             var now = clock.UtcNow;
-            var end = now.Date.AddHours(now.Hour);
-            if (_lastClosed?.OpenTimeUtc.AddHours(1) == end)
+            var end = now.Date.AddHours(now.Hour / CandleHours * CandleHours);
+            if (_lastClosed?.OpenTimeUtc.AddHours(CandleHours) == end)
                 return (_lastClosed, _entry);
 
-            var history = (await candles.LoadLatestAsync(Symbol, "1h", 500, ct))
+            var history = (await candles.LoadLatestAsync(Symbol, CandleInterval, 500, ct))
                 .Where(candle => candle.IsClosed && candle.CloseTimeUtc < now)
                 .OrderBy(candle => candle.OpenTimeUtc)
                 .ToArray();
             if (history.Length == 0
-                || history[^1].OpenTimeUtc.AddHours(1) != end
-                || history.Zip(history.Skip(1)).Any(pair => pair.First.OpenTimeUtc.AddHours(1) != pair.Second.OpenTimeUtc))
+                || history[^1].OpenTimeUtc.AddHours(CandleHours) != end
+                || history.Zip(history.Skip(1)).Any(pair => pair.First.OpenTimeUtc.AddHours(CandleHours) != pair.Second.OpenTimeUtc))
                 return (null, null);
 
             _entry = FindEntry(history, end, ct);

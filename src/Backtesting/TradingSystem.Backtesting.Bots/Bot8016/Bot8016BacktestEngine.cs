@@ -109,18 +109,18 @@ public sealed class Bot8016BacktestEngine(AlligatorEntryPolicy entryPolicy, Stop
                         signal.SignalId));
                 }
             }
-            if (active is not null)
+            if (active is not null && c.OpenTimeUtc > active.EntryTime)
             {
                 var side = active.Side == PositionSide.Long ? TradeSide.Long : TradeSide.Short; 
                 
-                if (!active.TpReached) 
+                if (!active.Stop3Created)
                 { 
                     var slHit = active.Side == PositionSide.Long ? c.Low <= active.Sl : c.High >= active.Sl; 
-                    var tpHit = active.Side == PositionSide.Long ? c.High >= active.Tp : c.Low <= active.Tp; 
+                    var tpHit = !active.TpReached && (active.Side == PositionSide.Long ? c.High >= active.Tp : c.Low <= active.Tp);
                     
                     if (slHit)
                     { 
-                        Close(active, active.Sl, c.CloseTimeUtc, "INITIAL_SL"); 
+                        Close(active, StopFill(c, active.Side, active.Sl), c.CloseTimeUtc, "INITIAL_SL");
                         
                         active = null; 
                     } 
@@ -134,7 +134,8 @@ public sealed class Bot8016BacktestEngine(AlligatorEntryPolicy entryPolicy, Stop
                     } 
                 }
                 
-                if (active is not null 
+                var stop3WasActive = active?.Stop3Created == true;
+                if (active is not null
                     && active.TpReached 
                     && !active.Stop3Created 
                     && stop3Policy.Breakout(active.Side, c.Close, active.SignalHigh, active.SignalLow)) 
@@ -143,13 +144,13 @@ public sealed class Bot8016BacktestEngine(AlligatorEntryPolicy entryPolicy, Stop
                     active.Stop3Created = true;
                 }
                 
-                if (active is not null && active.Stop3Created && active.Stop3.HasValue) 
+                if (active is not null && stop3WasActive && active.Stop3.HasValue)
                 { 
                     var hit = active.Side == PositionSide.Long ? c.Low <= active.Stop3 : c.High >= active.Stop3; 
                     
                     if (hit) 
                     { 
-                        Close(active, active.Stop3.Value, c.CloseTimeUtc, "STOP3"); 
+                        Close(active, StopFill(c, active.Side, active.Stop3.Value), c.CloseTimeUtc, "STOP3");
                         
                         active = null;
                     } 
@@ -235,6 +236,9 @@ public sealed class Bot8016BacktestEngine(AlligatorEntryPolicy entryPolicy, Stop
                 ExitReason = reason, 
                 PartialTakeProfitReached = p.TpReached }); }
     }
+    private static decimal StopFill(MarketCandle candle, PositionSide side, decimal stop)
+        => side == PositionSide.Long ? Math.Min(candle.Open, stop) : Math.Max(candle.Open, stop);
+
     private sealed class P(string id, PositionSide side, DateTime entryTime, decimal entry, decimal qty, decimal sl, decimal tp, decimal high, decimal low, decimal fee)
     { 
         public string Id = id; 

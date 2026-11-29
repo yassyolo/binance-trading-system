@@ -5,6 +5,7 @@ using TradingSystem.Application.Positions.Contracts;
 using TradingSystem.Application.Time;
 using TradingSystem.Binance.Orders.Contracts;
 using TradingSystem.Contracts.UserStream;
+using TradingSystem.Domain.Enums;
 
 namespace StrategyService.Bots.Bot8015;
 
@@ -28,7 +29,7 @@ public sealed class Bot8015HealingService(
         var active = snapshot.ActiveClientIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var positions = await positionStore.GetAllAsync(BotName, ct);
 
-        foreach (var position in positions.Where(x => !x.Closed && x.RemainingQuantity > 0))
+        foreach (var position in positions.Where(x => x.Mode != PositionMode.RsiReversion && !x.Closed && x.RemainingQuantity > 0))
         {
             var anyProtection = new[]
             {

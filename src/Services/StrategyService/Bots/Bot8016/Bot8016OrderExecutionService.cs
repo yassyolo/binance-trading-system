@@ -1,9 +1,8 @@
 using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8016.Configuration;
 using StrategyService.Bots.Bot8016.Models;
-using TradingSystem.Binance.Orders;
+using TradingSystem.Binance.Execution;
 using TradingSystem.Binance.Orders.Contracts;
-using TradingSystem.Binance.Orders.Models;
 using TradingSystem.Domain.Enums;
 using TradingSystem.Domain.Positions;
 
@@ -12,90 +11,20 @@ namespace StrategyService.Bots.Bot8016;
 public sealed class Bot8016OrderExecutionService(
     IOptions<Bot8016Options> options,
     IBinanceFuturesOrderClient orders,
-    SafeBinanceOrderService safeOrders)
+    BinanceProtectedPositionService protectedPositions)
 {
     private readonly Bot8016Options _options = options.Value;
 
     public async Task<BotPosition> OpenAsync(Bot8016EntrySignal signal, CancellationToken ct)
     {
-        var shortId = Guid.NewGuid().ToString("N")[..8];
-        var pId = CreateClientId("P", shortId);
-        var tpId = CreateClientId("TP", shortId);
-        var slId = CreateClientId("SL", shortId);
-
-        var parent = await safeOrders.SafePlaceMarketOrderAsync(
-            _options.Symbol,
-            ToEntrySide(signal.Side),
-            ToPositionSide(signal.Side),
-            _options.Quantity,
-            pId,
-            ct);
-
-        var filled = await safeOrders.WaitForFillAsync(_options.Symbol, parent, pId, ct);
-
-        var entryPrice = ResolveEntryPrice(filled);
-        if (entryPrice <= 0)
-            throw new InvalidOperationException($"BOT8016 invalid entry price. ShortId = {shortId}");
-
-        var filters = await orders.GetSymbolFiltersAsync(_options.Symbol, ct);
-
         var signalStop = signal.Side == PositionSide.Long ? signal.Candle.Low : signal.Candle.High;
-
-        if (signalStop <= 0)
-        {
-            signalStop = signal.Side == PositionSide.Long ? entryPrice - _options.InitialStopLossFallback : entryPrice + _options.InitialStopLossFallback;
-        }
-
-        var rawTp = signal.Side == PositionSide.Long ? entryPrice * (1m + _options.TpPercent / 100m) : entryPrice * (1m - _options.TpPercent / 100m);
-
-        var tpPrice = QuantizeDown(rawTp, filters.TickSize);
-        var slPrice = QuantizeDown(signalStop, filters.TickSize);
-        var tpQuantity = _options.Quantity / 2m;
-
-        var tp = await orders.PlaceLimitOrderAsync(_options.Symbol, ToCloseSide(signal.Side), ToPositionSide(signal.Side), tpQuantity, tpPrice, tpId, ct);
-
-        try
-        {
-            var sl = await orders.PlaceStopMarketAlgoOrderAsync(_options.Symbol, ToCloseSide(signal.Side), ToPositionSide(signal.Side), _options.Quantity, slPrice, slId, ct);
-
-            return new BotPosition
-            {
-                ShortId = shortId,
-                BotName = _options.BotName,
-                Symbol = _options.Symbol,
-                Side = signal.Side,
-                Mode = PositionMode.Stop3,
-                EntryPrice = entryPrice,
-                Quantity = _options.Quantity,
-                RemainingQuantity = _options.Quantity,
-                ParentClientId = pId,
-                ParentOrderId = filled.OrderId,
-                ParentFilledAtUtc = DateTime.UtcNow,
-                TpClientId = tpId,
-                TpOrderId = tp.OrderId,
-                TpPrice = tpPrice,
-                TpStatus = tp.Status,
-                SlClientId = slId,
-                SlOrderId = sl.AlgoOrderId,
-                SlPrice = slPrice,
-                SlStatus = sl.Status,
-                SignalCandleHigh = signal.Candle.High,
-                SignalCandleLow = signal.Candle.Low,
-                SignalCandleCloseTime = signal.Candle.CloseTime,
-                HighReached = false,
-                Stop3Created = false,
-                Stop3Pending = false,
-                ProtectiveActive = true,
-                Closed = false,
-                Status = PositionStatus.Open,
-                Source = "alligator"
-            };
-        }
-        catch
-        {
-            await orders.CancelOrderAsync(_options.Symbol, tp.OrderId, ct);
-            throw;
-        }
+        var position = await protectedPositions.OpenAsync(_options.BotName, _options.Symbol, signal.Side,
+            _options.Quantity, _options.TpPercent, _options.InitialStopLossFallback, ct,
+            absoluteStop: signalStop > 0 ? signalStop : null);
+        position.SignalCandleHigh = signal.Candle.High;
+        position.SignalCandleLow = signal.Candle.Low;
+        position.SignalCandleCloseTime = signal.Candle.CloseTime;
+        return position;
     }
 
     public async Task CreateStop3AfterBreakoutAsync(BotPosition position, CancellationToken ct)
@@ -112,6 +41,9 @@ public sealed class Bot8016OrderExecutionService(
 
         var stop3 = await orders.PlaceStopMarketAlgoOrderAsync(position.Symbol, ToCloseSide(position.Side), ToPositionSide(position.Side), position.RemainingQuantity, trigger, clientId, ct);
 
+        if (string.IsNullOrWhiteSpace(stop3.AlgoOrderId) || stop3.Status != "NEW")
+            throw new InvalidOperationException($"STOP3 '{clientId}' was not confirmed. Keep the initial stop.");
+
         position.Stop3ClientId = clientId;
         position.Stop3OrderId = stop3.AlgoOrderId;
         position.Stop3Initial = trigger;
@@ -122,17 +54,6 @@ public sealed class Bot8016OrderExecutionService(
         position.Stop3Pending = false;
         position.ProtectiveActive = true;
         position.HighReached = true;
-    }
-
-    private static decimal ResolveEntryPrice(BinanceOrderResult order)
-    {
-        if (order.AveragePrice is > 0)
-            return order.AveragePrice.Value;
-
-        if (order.CumulativeQuoteQuantity is > 0 && order.ExecutedQuantity is > 0)
-            return order.CumulativeQuoteQuantity.Value / order.ExecutedQuantity.Value;
-
-        return 0;
     }
 
     private static decimal QuantizeDown(decimal value, decimal tickSize)

@@ -8,7 +8,7 @@ namespace StrategyService.Bots.Common.Trailing;
 
 internal static class DependencyInjection
 {
-    public static void AddDemoTrailingBot<TSignals, TLegacyExecutor, TLegacyEvents>(this IServiceCollection services, string botName)
+    public static void AddDemoTrailingBot<TSignals, TLegacyExecutor, TLegacyEvents>(this IServiceCollection services, string botName, string candleInterval = "1h")
         where TSignals : HourlyTrailingSignals
         where TLegacyExecutor : class, IBotTradeExecutor
         where TLegacyEvents : class, IBotOrderEventHandler
@@ -25,7 +25,7 @@ internal static class DependencyInjection
         services.PostConfigure<SignalGenerationOptions>(settings =>
         {
             if (settings.Bots.TryGetValue(botName, out var signalOptions))
-                signalOptions.Interval = "1h";
+                signalOptions.Interval = candleInterval;
         });
     }
 }

@@ -10,10 +10,13 @@ using TradingSystem.Backtesting.Bots.Bot8015;
 using TradingSystem.Backtesting.Bots.Bot8016;
 using TradingSystem.Backtesting.Bots.Bot8016.Models;
 using TradingSystem.Backtesting.Bots.Configuration;
+using TradingSystem.Backtesting.Bots.Common;
 using TradingSystem.Backtesting.Bots.Models;
 using TradingSystem.Dashboard.Application.Models.Backtesting;
 using TradingSystem.Domain.MarketData;
 using TradingSystem.JobOrchestration.Contracts;
+using TradingSystem.Indicators.Alligator.Configuration;
+using TradingSystem.Indicators.Alligator.Models;
 
 namespace TradingSystem.Jobs.Worker.Backtesting;
 
@@ -92,7 +95,7 @@ public sealed class BacktestExecutionService(
         var narrowRange = string.Equals(bot8013Options?.EntryMode, Bot8013BacktestOptions.NarrowRangeMode, StringComparison.OrdinalIgnoreCase);
         var bollingerAdx = string.Equals(bot8014Options?.EntryMode, Bot8014BacktestOptions.BollingerAdxMode, StringComparison.OrdinalIgnoreCase);
         IReadOnlyList<HistoricalBotSignal> signals = [];
-        if (botName != "BOT8016" && !compression && !narrowRange && !bollingerAdx)
+        if (botName is not ("BOT8015" or "BOT8016") && !compression && !narrowRange && !bollingerAdx)
         {
             signals = await historicalSignalStore.LoadAsync(botName, symbol, fromUtc, toUtc, ct);
             if (signals.Count == 0)
@@ -140,22 +143,20 @@ public sealed class BacktestExecutionService(
                 ct),
 
             "BOT8015" => await SaveAsync(
-                await Get<Bot8015BacktestEngine>().RunAsync(
-                    candles,
-                    signals,
-                    ApplyOptions(
-                        new Bot8015BacktestOptions
-                        {
-                            Symbol = symbol,
-                            InitialBalance = request.InitialBalance
-                        },
-                        parameters),
-                    ct),
-                "1.0.0",
+                Bot8015RsiBacktest.Run(candles, ApplyOptions(new FourHourBracketBacktestOptions
+                {
+                    Symbol = symbol,
+                    InitialBalance = request.InitialBalance,
+                    EntryFeeRate = request.CommissionPercent / 100m,
+                    ExitFeeRate = request.CommissionPercent / 100m,
+                    SlippageBasisPoints = request.SlippagePercent * 100m
+                }, parameters), ct),
+                TradingSystem.Strategies.Reversion.Bot8015RsiReversion.Version,
                 interval,
                 ct),
 
-            "BOT8016" => await SaveAsync(
+            "BOT8016" when parameters.Any(pair => pair.Key.Equals("EntryMode", StringComparison.OrdinalIgnoreCase)
+                && pair.Value.Equals("Alligator", StringComparison.OrdinalIgnoreCase)) => await SaveAsync(
                 Get<Bot8016BacktestEngine>().Run(
                     candles,
                     BuildIndicators(candles),
@@ -165,12 +166,25 @@ public sealed class BacktestExecutionService(
                             Symbol = symbol,
                             EntryTimeframe = interval,
                             ExitTimeframe = interval,
-                            InitialBalance = request.InitialBalance
+                            InitialBalance = request.InitialBalance,
+                            TakerFeeRate = request.CommissionPercent / 100m,
+                            SlippageBasisPoints = request.SlippagePercent * 100m
                         },
                         parameters)),
                 "1.0.0",
                 interval,
                 ct),
+
+            "BOT8016" => await SaveAsync(
+                Bot8016KeltnerBacktest.Run(candles, ApplyOptions(new FourHourBracketBacktestOptions
+                {
+                    Symbol = symbol,
+                    InitialBalance = request.InitialBalance,
+                    EntryFeeRate = request.CommissionPercent / 100m,
+                    ExitFeeRate = request.CommissionPercent / 100m,
+                    SlippageBasisPoints = request.SlippagePercent * 100m
+                }, parameters), ct),
+                TradingSystem.Strategies.Reversion.Bot8016KeltnerReversion.Version, interval, ct),
 
             _ => throw new NotSupportedException("Supported bots are BOT8011-BOT8016.")
         };
@@ -223,21 +237,12 @@ public sealed class BacktestExecutionService(
     {
         var rows = new List<HistoricalAlligatorSnapshot>(candles.Count);
 
-        for (var i = 0; i < candles.Count; i++)
+        var state = new AlligatorState(new AlligatorOptions());
+        foreach (var candle in candles.OrderBy(x => x.CloseTimeUtc))
         {
-            var start = Math.Max(0, i - 199);
-            var average = candles.Skip(start)
-                .Take(i - start + 1)
-                .Average(x => x.Close);
-
-            rows.Add(new HistoricalAlligatorSnapshot(
-                candles[i].CloseTimeUtc,
-                candles[i].Symbol,
-                candles[i].Interval,
-                average,
-                average,
-                average,
-                average));
+            if (candle.IsClosed && state.Add(candle) is { } values)
+                rows.Add(new HistoricalAlligatorSnapshot(candle.CloseTimeUtc, candle.Symbol, candle.Interval,
+                    values.jaw, values.teeth, values.lips, values.sma));
         }
 
         return rows;

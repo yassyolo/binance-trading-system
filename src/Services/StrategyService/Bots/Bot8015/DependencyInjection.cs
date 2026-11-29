@@ -1,12 +1,9 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8015.Configuration;
-using TradingSystem.Application.Execution.Contracts;
+using StrategyService.Bots.Common.Trailing;
 using TradingSystem.Application.Healing.Contracts;
-using TradingSystem.Application.Orders;
 using TradingSystem.Application.Positions.Contracts;
-using TradingSystem.Application.Strategies.Contracts;
 using TradingSystem.Binance.Startup;
-using TradingSystem.Signals.Abstractions;
 
 namespace StrategyService.Bots.Bot8015;
 
@@ -22,12 +19,11 @@ public static class DependencyInjection
         services.AddSingleton<IBinanceTradingConfiguration>(
             serviceProvider => serviceProvider.GetRequiredService<IOptions<Bot8015Options>>().Value);
 
-        services.AddSingleton<ITradingStrategy, Bot8015Strategy>();
-        services.AddSingleton<IBotTradeExecutor, Bot8015TradeExecutor>();
+        services.AddDemoTrailingBot<Bot8015RsiSignals, Bot8015TradeExecutor, Bot8015PositionEvents>("BOT8015", "4h");
         services.AddSingleton<IBotActivePositionProvider, Bot8015ActivePositionProvider>();
-        services.AddSingleton<IBotOrderEventHandler, Bot8015PositionEvents>();
+
         services.AddSingleton<IBotHealingService, Bot8015HealingService>();
-        services.AddSingleton<ITradingSignalGenerator, Bot8015SignalGenerator>();
+
 
         services.AddSingleton<Bot8015Stop3OrderService>();
         services.AddSingleton<Bot8015TrailingPriceCache>();
