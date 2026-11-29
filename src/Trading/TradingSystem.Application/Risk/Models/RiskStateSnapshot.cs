@@ -5,4 +5,5 @@ public sealed record RiskStateSnapshot(
     decimal DailyPeakEquity,
     decimal CurrentEquity,
     int ConsecutiveLosses,
-    bool HasCriticalReconciliationFindings);
+    bool HasCriticalReconciliationFindings,
+    bool HasIncompleteSettledPnl = false);

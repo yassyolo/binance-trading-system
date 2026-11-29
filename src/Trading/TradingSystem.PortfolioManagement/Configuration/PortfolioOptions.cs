@@ -10,8 +10,6 @@ public sealed class PortfolioOptions
     
     public int SnapshotCacheMilliseconds { get; set; } = 500;
     
-    public int DefaultLeverage { get; set; } = 1;
-    
     public int LoadRetryCount { get; set; } = 2;
     
     public int LoadRetryDelayMilliseconds { get; set; } = 250;

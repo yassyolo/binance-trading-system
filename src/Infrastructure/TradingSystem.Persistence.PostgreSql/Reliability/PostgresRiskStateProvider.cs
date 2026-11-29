@@ -1,6 +1,7 @@
 ﻿using Dapper;
 using TradingSystem.Persistence.PostgreSql.Connections;
 using TradingSystem.Reconciliation.Contracts;
+using TradingSystem.Persistence.PostgreSql.Portfolio;
 using TradingSystem.Application.Risk.Models;
 using TradingSystem.Application.Risk.Contracts;
 
@@ -24,29 +25,21 @@ public sealed class PostgresRiskStateProvider(
             row.DailyPeakEquity,
             row.CurrentEquity,
             row.ConsecutiveLosses,
-            hasCriticalFindings);
+            hasCriticalFindings,
+            row.HasIncompleteSettledPnl);
     }
 
     private async Task<RiskRow> LoadLiveStateAsync(DateTime atUtc, CancellationToken ct)
     {
-        const string sql = """
-            with closed_today as (
-                select 
-                    realized_pnl,
-                    closed_at_utc,
-                    position_id
-                from trading_history.positions
-                where status = 'Closed'
-                  and realized_pnl is not null
-                  and closed_at_utc >= @DayStartUtc
-                  and closed_at_utc <= @AtUtc
-            ),
+        const string sql = SettledPortfolioPnl.ClosedToday + """
+            ,
             ordered_outcomes as (
                 select realized_pnl,
                 sum(case when realized_pnl >= 0 then 1 else 0 end)
                        over(order by closed_at_utc desc, position_id desc
                             rows between unbounded preceding and current row) as wins_seen
                 from closed_today
+                where realized_pnl is not null
             ),
             equity as (
                 select 
@@ -56,7 +49,7 @@ public sealed class PostgresRiskStateProvider(
                 join trading.performance_runs r on r.run_id = s.run_id
                 where r.run_type = 'Live'
                   and r.completed_at_utc >= @DayStartUtc
-                  and r.completed_at_utc <= @AtUtc
+                  and r.completed_at_utc <= @AsOfUtc
             )
             select
                 coalesce((select sum(realized_pnl) from closed_today), 0) DailyRealizedPnl,
@@ -66,7 +59,8 @@ public sealed class PostgresRiskStateProvider(
                     select count(*)::int
                     from ordered_outcomes
                     where wins_seen = 0 and realized_pnl < 0
-                ), 0) ConsecutiveLosses
+                ), 0) ConsecutiveLosses,
+                exists(select 1 from closed_today where realized_pnl is null) HasIncompleteSettledPnl
             from equity;
             """;
 
@@ -75,7 +69,7 @@ public sealed class PostgresRiskStateProvider(
         return await connection.QuerySingleAsync<RiskRow>(
             new CommandDefinition(
                 sql,
-                new { AtUtc = atUtc, DayStartUtc = atUtc.Date },
+                new { AsOfUtc = atUtc, DayStartUtc = atUtc.Date },
                 commandTimeout: connections.CommandTimeoutSeconds,
                 cancellationToken: ct));
     }
@@ -84,5 +78,6 @@ public sealed class PostgresRiskStateProvider(
         decimal DailyRealizedPnl,
         decimal DailyPeakEquity,
         decimal CurrentEquity,
-        int ConsecutiveLosses);
+        int ConsecutiveLosses,
+        bool HasIncompleteSettledPnl);
 }

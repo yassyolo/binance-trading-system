@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using TradingSystem.Application.Engine.Contracts;
 using TradingSystem.Application.Positions.Contracts;
 using TradingSystem.Application.Time;
+using TradingSystem.BotRuntime.Configuration.Contracts;
 using TradingSystem.Domain.Enums;
 using TradingSystem.Domain.Positions;
 using TradingSystem.PortfolioManagement.Configuration;
@@ -16,39 +17,32 @@ public sealed class PortfolioSnapshotProvider(
     IPositionStore positionStore,
     IMarketPriceProvider markPriceProvider,
     IPortfolioPerformanceSource performanceSource,
+    IBotRuntimeConfigurationProvider runtimeConfigurations,
     IClock clock,
     ILogger<PortfolioSnapshotProvider> logger) 
     : IPortfolioSnapshotProvider
 {
     private readonly PortfolioOptions _options = options.Value;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private PortfolioSnapshot? _cached;
-    private DateTime _cacheExpiresAtUtc;
+    private CacheEntry? _cache;
+    private long _cacheGeneration;
 
     public async Task<PortfolioSnapshot> GetSnapshotAsync(CancellationToken ct)
     {
-        var now = clock.UtcNow;
-        
-        var cached = Volatile.Read(ref _cached);
-        if (cached is not null && now < _cacheExpiresAtUtc)
+        if (ReadCache(clock.UtcNow) is { } cached)
             return cached;
 
         await _gate.WaitAsync(ct);
-       
         try
         {
-            now = clock.UtcNow;
-            
-            cached = _cached;
-            if (cached is not null && now < _cacheExpiresAtUtc)
-                return cached;
+            var now = clock.UtcNow;
+            if (ReadCache(now) is { } fresh)
+                return fresh;
 
-            var snapshot = await ExecuteWithRetryAsync(() => BuildAsync(now, ct), "portfolio snapshot", ct);
-
-            Volatile.Write(ref _cached, snapshot);
-            
-            _cacheExpiresAtUtc = now.AddMilliseconds(_options.SnapshotCacheMilliseconds);
-            
+            var generation = Volatile.Read(ref _cacheGeneration);
+            var snapshot = await ExecuteWithRetryAsync(() => BuildAsync(clock.UtcNow, ct), "portfolio snapshot", ct);
+            Volatile.Write(ref _cache, new CacheEntry(snapshot, generation,
+                clock.UtcNow.AddMilliseconds(_options.SnapshotCacheMilliseconds)));
             return snapshot;
         }
         finally
@@ -57,8 +51,15 @@ public sealed class PortfolioSnapshotProvider(
         }
     }
 
-    public void Invalidate() 
-        => _cacheExpiresAtUtc = DateTime.MinValue;
+    public void Invalidate() => Interlocked.Increment(ref _cacheGeneration);
+
+    private PortfolioSnapshot? ReadCache(DateTime now)
+    {
+        var cached = Volatile.Read(ref _cache);
+        return cached is not null && cached.Generation == Volatile.Read(ref _cacheGeneration) && now < cached.ExpiresAtUtc
+            ? cached.Snapshot
+            : null;
+    }
 
     private async Task<PortfolioSnapshot> BuildAsync(DateTime now, CancellationToken ct)
     {
@@ -75,9 +76,13 @@ public sealed class PortfolioSnapshotProvider(
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToArray();
 
-        var prices = await LoadPricesAsync(symbols, ct);
+        var pricesTask = LoadPricesAsync(symbols, ct);
+        var leverageTask = LoadLeverageAsync(redisPositions, ct);
+        await Task.WhenAll(pricesTask, leverageTask);
+        var prices = await pricesTask;
+        var leverage = await leverageTask;
 
-        var positions = redisPositions.Select(x => MapLivePosition(x, prices[x.Symbol]))
+        var positions = redisPositions.Select(x => MapLivePosition(x, prices[x.Symbol], leverage[x.BotName]))
             .GroupBy(x => new { x.BotName, x.PositionId })
             .Select(x => x.First())
             .ToArray();
@@ -153,6 +158,22 @@ public sealed class PortfolioSnapshotProvider(
         return positionsByBot.SelectMany(x => x).ToArray();
     }
 
+    private async Task<IReadOnlyDictionary<string, int>> LoadLeverageAsync(
+        IReadOnlyCollection<BotPosition> positions, CancellationToken ct)
+    {
+        var bots = positions.Select(position => position.BotName).Distinct(StringComparer.OrdinalIgnoreCase);
+        var values = await Task.WhenAll(bots.Select(async bot =>
+        {
+            var config = await runtimeConfigurations.GetAsync(bot, ct);
+            if (config?.Leverage is not (>= 1 and <= 125))
+                throw new InvalidOperationException($"Open positions for '{bot}' require a valid configured leverage.");
+
+            return (Bot: bot, config.Leverage);
+        }));
+
+        return values.ToDictionary(entry => entry.Bot, entry => entry.Leverage, StringComparer.OrdinalIgnoreCase);
+    }
+
     private async Task<IReadOnlyDictionary<string, decimal>> LoadPricesAsync(IReadOnlyCollection<string> symbols, CancellationToken ct)
     {
         if (symbols.Count == 0)
@@ -209,7 +230,7 @@ public sealed class PortfolioSnapshotProvider(
         throw new InvalidOperationException($"Could not build {operation} after {attempts} attempt(s). Risk evaluation must fail closed.", lastError);
     }
 
-    private PortfolioPositionSnapshot MapLivePosition(BotPosition p, decimal markPrice)
+    private static PortfolioPositionSnapshot MapLivePosition(BotPosition p, decimal markPrice, int leverage)
     {
         var entryPrice = p.EntryPrice.GetValueOrDefault();
         if (entryPrice <= 0)
@@ -230,9 +251,11 @@ public sealed class PortfolioSnapshotProvider(
             notional,
             notional * direction,
             unrealizedPnl,
-            notional / _options.DefaultLeverage,
+            notional / leverage,
             p.ParentFilledAtUtc ?? p.CreatedAtUtc);
     }
+
+    private sealed record CacheEntry(PortfolioSnapshot Snapshot, long Generation, DateTime ExpiresAtUtc);
 
     private PortfolioSnapshot Empty(DateTime now) => new(
         now,

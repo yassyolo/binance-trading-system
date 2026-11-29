@@ -59,12 +59,22 @@ public sealed class CentralRiskManager(
             portfolioSnapshotProvider.Invalidate();
             var portfolioTask = portfolioSnapshotProvider.GetSnapshotAsync(ct);
             var riskStateTask = riskStateProvider.GetAsync(evaluationTime, ct);
-            await Task.WhenAll(portfolioTask, riskStateTask);
+            try
+            {
+                await Task.WhenAll(portfolioTask, riskStateTask);
+            }
+            catch (InvalidOperationException) when (riskStateTask.IsCompletedSuccessfully && riskStateTask.Result.HasIncompleteSettledPnl)
+            {
+                return RiskDecision.Block("INCOMPLETE_SETTLED_PNL", "One or more closed positions have incomplete realized PnL.");
+            }
             var snapshot = await portfolioTask;
             var riskState = await riskStateTask;
             var now = clock.UtcNow;
             if (snapshot.GeneratedAtUtc.Date != evaluationTime.Date || now.Date != evaluationTime.Date)
                 return RiskDecision.Block("RISK_WINDOW_CHANGED", "UTC day changed during risk evaluation.");
+
+            if (riskState.HasIncompleteSettledPnl)
+                return RiskDecision.Block("INCOMPLETE_SETTLED_PNL", "One or more closed positions have incomplete realized PnL.");
 
             if (_options.BlockWhenReconciliationHasCriticalFindings && riskState.HasCriticalReconciliationFindings)
                 return RiskDecision.Block("CRITICAL_RECONCILIATION", "Critical unresolved reconciliation findings exist.");

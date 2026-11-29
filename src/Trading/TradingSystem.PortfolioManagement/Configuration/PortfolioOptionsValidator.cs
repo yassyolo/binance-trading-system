@@ -14,9 +14,6 @@ public sealed class PortfolioOptionsValidator : IValidateOptions<PortfolioOption
         if (options.SnapshotCacheMilliseconds < 0)
             e.Add("SnapshotCacheMilliseconds cannot be negative.");
 
-        if (options.DefaultLeverage is < 1 or > 125)
-            e.Add("DefaultLeverage must be between 1 and 125.");
-
         if (options.LoadRetryCount is < 0 or > 10)
             e.Add("LoadRetryCount must be between 0 and 10.");
 

@@ -13,22 +13,17 @@ public sealed class PostgresPortfolioPerformanceSource(
 {
     public async Task<PortfolioPerformanceSnapshot> GetAsync(decimal currentUnrealizedPnl, decimal startingEquity, DateTime asOfUtc, CancellationToken ct)
     {
-        const string sql = """
-            select 
-                realized_pnl
-            from trading_history.positions
-            where status = 'Closed'
-              and realized_pnl is not null
-              and closed_at_utc >= @DayStartUtc
-              and closed_at_utc <= @AsOfUtc
-            order by closed_at_utc, position_id;
+        const string sql = SettledPortfolioPnl.ClosedToday + """
+            select realized_pnl
+              from closed_today
+             order by closed_at_utc, position_id;
             """;
 
         var dayStartUtc = asOfUtc.Date;
 
         await using var connection =  await connectionFactory.OpenAsync(ct);
 
-        var closedPnls = (await connection.QueryAsync<decimal>(
+        var closedPnls = (await connection.QueryAsync<decimal?>(
             new CommandDefinition(
                 sql,
                 new { DayStartUtc = dayStartUtc, AsOfUtc = asOfUtc },
@@ -36,12 +31,15 @@ public sealed class PostgresPortfolioPerformanceSource(
                 cancellationToken: ct)))
                 .AsList();
 
-        var realizedToday = closedPnls.Sum();
+        if (closedPnls.Any(pnl => pnl is null))
+            throw new InvalidOperationException("One or more closed positions have incomplete realized PnL.");
+
+        var realizedToday = closedPnls.Sum(pnl => pnl.GetValueOrDefault());
         var runningEquity = startingEquity;
         var peakEquity = startingEquity;
         var consecutiveLosses = 0;
 
-        foreach (var pnl in closedPnls)
+        foreach (var pnl in closedPnls.Select(value => value.GetValueOrDefault()))
         {
             runningEquity += pnl;
 
