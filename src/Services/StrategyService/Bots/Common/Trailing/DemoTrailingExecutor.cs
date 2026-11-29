@@ -27,7 +27,6 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
     TSignals signals,
     TLegacyExecutor legacyExecutor,
     TLegacyEvents legacyEvents,
-    ITradingSignalContextAccessor signalContext,
     IBinanceFuturesOrderClient orders,
     SafeBinanceOrderService safeOrders,
     BinanceExchangeInfoService exchangeInfo,
@@ -128,8 +127,6 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
             var filled = await safeOrders.WaitForFillAsync(position.Symbol, submitted, parentId, ct);
             await RegisterFillAsync(position, filled, ct);
             await MaintainPositionAsync(position, null, ct);
-            if (position.ProtectiveActive)
-                await history.RecordOpenedAsync(position, signalContext.Current?.SignalId, signals.StrategyVersion, ct);
             return position.ProtectiveActive
                 ? TradeExecutionResult.Success(id)
                 : TradeExecutionResult.Failure($"Entry {id} did not remain open with confirmed protection.");

@@ -12,7 +12,6 @@
 		<ProjectReference Include="../../Backtesting/TradingSystem.Analytics/TradingSystem.Analytics.csproj" />
 		<ProjectReference Include="../../Operations/TradingSystem.Reconciliation/TradingSystem.Reconciliation.csproj" />
 		<ProjectReference Include="../../Dashboard/TradingSystem.Dashboard.Application/TradingSystem.Dashboard.Application.csproj" />
-		
 		<ProjectReference Include="../../Trading/TradingSystem.BotRuntime/TradingSystem.BotRuntime.csproj" />
 		<ProjectReference Include="../../Backtesting/TradingSystem.JobOrchestration/TradingSystem.JobOrchestration.csproj" />
 		<ProjectReference Include="../../Operations/TradingSystem.Operations/TradingSystem.Operations.csproj" />

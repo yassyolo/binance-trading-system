@@ -122,7 +122,9 @@ public sealed class TradingEngine(
 					strategy.Metadata.Version,
 					Decision = decision.Type.ToString(),
 					decision.Reason,
-					decision.PositionsToClose
+					decision.PositionsToClose,
+					MarkPrice = markPrice,
+					Environment = runtimeConfig?.Environment
 				},
 				ct);
 
@@ -142,12 +144,12 @@ public sealed class TradingEngine(
 				},
 				ct);
 
+			riskAdmissionCreated = riskDecision.Allowed;
 			await AppendEventAsync(signal, TradingEventTypes.RiskDecisionTaken, new { riskDecision.Allowed, riskDecision.Code, riskDecision.Reason }, ct);
 
 			if (!riskDecision.Allowed)
 				return await CompleteBlockedAsync(signal, $"RISK_BLOCKED [{riskDecision.Code}]: {riskDecision.Reason}", ct);
 
-			riskAdmissionCreated = true;
 
 			if (decision.ShouldClosePositions)
 			{
@@ -166,7 +168,22 @@ public sealed class TradingEngine(
 			executionAttempted = true;
 			var execution = await tradeExecutor.OpenAsync(signal.BotName, signal.Symbol, signal.Side, signal.Source, ct);
 
-			await AppendEventAsync(signal, execution.Succeeded ? TradingEventTypes.ExecutionCompleted : TradingEventTypes.ExecutionFailed, new { execution.Succeeded, execution.ShortId, execution.Reason }, ct, execution.ShortId);
+			executionSucceeded = execution.Succeeded;
+			executedShortId = execution.ShortId;
+
+			try
+			{
+				using var executionAuditBudget = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+				await AppendEventAsync(signal,
+					execution.Succeeded ? TradingEventTypes.ExecutionCompleted : TradingEventTypes.ExecutionFailed,
+					new { execution.Succeeded, execution.ShortId, execution.Reason, ExceptionType = execution.Exception?.GetType().Name, Environment = runtimeConfig?.Environment },
+					executionAuditBudget.Token, execution.ShortId);
+			}
+			catch (Exception auditError)
+			{
+				logger.LogError(auditError, "Exchange outcome could not be recorded. SignalId = {SignalId}, PositionId = {PositionId}, Succeeded = {Succeeded}",
+					signal.SignalId, execution.ShortId, execution.Succeeded);
+			}
 
 			await TryNotifyExecutionAsync(signal, execution);
 
@@ -176,8 +193,7 @@ public sealed class TradingEngine(
 				return new(false, false, false, execution.Reason);
 			}
 
-			executionSucceeded = true;
-			executedShortId = execution.ShortId;
+			await MarkCompletedAfterExecutionAsync(signal.SignalId);
 
 			var cooldown = runtimeConfig is not null ? TimeSpan.FromSeconds(runtimeConfig.CooldownSeconds)
 				: strategy is IHasSignalCooldown configurable ? configurable.SignalCooldown : TimeSpan.Zero;
@@ -194,7 +210,6 @@ public sealed class TradingEngine(
 				}
 			}
 
-			await MarkCompletedAfterExecutionAsync(signal.SignalId);
 
 			return new(true, true, false, execution.Reason, execution.ShortId);
 		}
@@ -209,6 +224,18 @@ public sealed class TradingEngine(
 		{
 			if (!executionSucceeded)
 				await TryReleaseAsync(signal.SignalId);
+
+			using var failureBudget = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+			try
+			{
+				await AppendEventAsync(signal, TradingEventTypes.ProcessingFailed,
+					new { ex.Message, ExceptionType = ex.GetType().FullName, ExecutionSucceeded = executionSucceeded },
+					failureBudget.Token, executedShortId);
+			}
+			catch (Exception auditError)
+			{
+				logger.LogWarning(auditError, "Failed to record signal processing error. SignalId = {SignalId}", signal.SignalId);
+			}
 
 			await TryNotifyFailureAsync(signal, ex);
 			

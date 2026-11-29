@@ -1,4 +1,4 @@
-﻿using System.Text.Json;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -8,7 +8,7 @@ using TradingSystem.HistoricalDatabase.Models;
 namespace TradingSystem.HistoricalDatabase.EventStore;
 
 public sealed class PostgresHistoricalEventStore 
-    : IHistoricalEventStore, IHistoricalEventSink
+    : IHistoricalEventStore
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private readonly string _connectionString;
@@ -22,9 +22,6 @@ public sealed class PostgresHistoricalEventStore
         _connectionString = configuration.GetConnectionString(_options.ConnectionStringName)
             ?? throw new InvalidOperationException($"Connection string '{_options.ConnectionStringName}' was not found.");
     }
-
-    public Task WriteAsync(HistoricalEvent historicalEvent, CancellationToken ct) 
-        => AppendAsync(historicalEvent, ct);
 
     public async Task AppendAsync(HistoricalEvent historicalEvent, CancellationToken ct)
     {

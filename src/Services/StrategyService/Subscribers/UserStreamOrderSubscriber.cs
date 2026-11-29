@@ -6,9 +6,6 @@ using TradingSystem.Application.Orders;
 using TradingSystem.Binance.Execution.Models;
 using TradingSystem.BotRuntime.Configuration.Contracts;
 using TradingSystem.Contracts.Messaging;
-using TradingSystem.HistoricalDatabase.EventStore;
-using TradingSystem.HistoricalDatabase.Models;
-using TradingSystem.HistoricalDatabase.Models.Enums;
 using TradingSystem.Observability.Environment;
 using TradingSystem.Observability.History.Models;
 using TradingSystem.Observability.Pipeline;
@@ -21,7 +18,6 @@ public sealed class UserStreamOrderSubscriber(
     IEnumerable<IBotOrderEventHandler> orderEventHandlers,
     IEventDeduplicationStore eventDeduplication,
     ITradingPipelineRecorder history,
-    IHistoricalEventSink historicalEvents,
     TradingMetrics metrics,
     ITradingEnvironmentProvider environment,
     IBotRuntimeConfigurationProvider configProvider,
@@ -160,36 +156,6 @@ public sealed class UserStreamOrderSubscriber(
                 key, bot, shortId, clientId, orderId, role, normalizedStatus,
                 GetString(order, "S"), symbol, resolvedEnvironment, DateTime.UtcNow,
                 price, quantity, executed, raw), ct);
-
-            await historicalEvents.WriteAsync(new HistoricalEvent(
-                Guid.NewGuid(),
-                HistoricalEventType.OrderUpdate,
-                DateTime.UtcNow,
-                resolvedEnvironment,
-                key,
-                bot,
-                null,
-                symbol,
-                shortId,
-                orderId,
-                GetString(order, "S"),
-                normalizedStatus,
-                price,
-                quantity,
-                null,
-                null,
-                new Dictionary<string, object?>
-                {
-                    ["event_type"] = eventType,
-                    ["role"] = role,
-                    ["client_id"] = clientId,
-                    ["executed_quantity"] = executed,
-                    ["average_fill_price"] = GetDecimal(order, "ap"),
-                    ["realized_profit"] = GetDecimal(order, "rp"),
-                    ["commission"] = GetDecimal(order, "n"),
-                    ["commission_asset"] = GetString(order, "N")
-                },
-                raw), ct);
 
             var actualFill = eventType == "ORDER_TRADE_UPDATE"
                              && normalizedStatus == "FILLED";

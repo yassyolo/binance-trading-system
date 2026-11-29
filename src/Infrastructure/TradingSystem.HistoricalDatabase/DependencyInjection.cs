@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using TradingSystem.HistoricalDatabase.Configuration;
@@ -17,7 +17,6 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<PostgresHistoricalEventStore>();
         services.AddSingleton<IHistoricalEventStore>(sp => sp.GetRequiredService<PostgresHistoricalEventStore>());
-        services.AddSingleton<IHistoricalEventSink>(sp => sp.GetRequiredService<PostgresHistoricalEventStore>());
         
         services.AddHostedService<HistoricalPortfolioSnapshotWorker>();
         services.AddHostedService<HistoricalRetentionWorker>();

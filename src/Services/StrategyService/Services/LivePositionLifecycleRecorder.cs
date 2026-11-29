@@ -29,22 +29,6 @@ public sealed class LivePositionLifecycleRecorder(
 
         await PersistProjectionBestEffortAsync(position, env, signalId, strategyVersion, null, ct);
 
-        await TryHistoryEventAsync(new PositionEventHistoryRecord(
-            position.ShortId,
-            position.BotName,
-            "LIVE_POSITION_OPENED",
-            position.Status.ToString(),
-            position.ParentFilledAtUtc ?? position.CreatedAtUtc,
-            position.EntryPrice,
-            position.Quantity,
-            new Dictionary<string, object?>
-            {
-                ["env"] = env,
-                ["signalId"] = signalId,
-                ["source"] = position.Source,
-                ["takeProfitPrice"] = position.TpPrice
-            }), ct);
-
         await AppendLifecycleBestEffortAsync(
             position,
             TradingEventTypes.PositionOpened,
@@ -67,21 +51,6 @@ public sealed class LivePositionLifecycleRecorder(
 
         await PersistProjectionBestEffortAsync(position, environment, null, UnknownStrategyVersion, reason, ct);
 
-        await TryHistoryEventAsync(new PositionEventHistoryRecord(
-            position.ShortId,
-            position.BotName,
-            "LIVE_POSITION_CLOSED",
-            position.Status.ToString(),
-            (position.ClosedAtUtc ?? position.UpdatedAtUtc) ?? DateTime.UtcNow,
-            null,
-            position.Quantity,
-            new Dictionary<string, object?>
-            {
-                ["env"] = environment,
-                ["reason"] = reason ?? position.CloseStatus,
-                ["remainingQuantity"] = position.RemainingQuantity
-            }), ct);
-
         await AppendLifecycleBestEffortAsync(
             position,
             TradingEventTypes.PositionClosed,
@@ -92,6 +61,7 @@ public sealed class LivePositionLifecycleRecorder(
             {
                 position.Status,
                 position.CloseStatus,
+                position.Quantity,
                 position.RemainingQuantity,
                 position.CloseOrderId,
                 Reason = reason ?? position.CloseStatus
@@ -192,22 +162,6 @@ public sealed class LivePositionLifecycleRecorder(
         catch (Exception ex)
         {
             logger.LogError(ex,"Live position projection persistence failed. Bot = {Bot}, Position = {Position}", p.BotName, p.ShortId);
-        }
-    }
-
-    private async Task TryHistoryEventAsync(PositionEventHistoryRecord record, CancellationToken ct)
-    {
-        try
-        {
-            await history.RecordPositionEventAsync(record, ct);
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex, "Live position history event persistence failed. Bot = {Bot}, Position = {Position}", record.BotName, record.PositionId);
         }
     }
 

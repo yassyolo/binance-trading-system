@@ -1,4 +1,4 @@
-﻿namespace TradingSystem.EventStore.Constants;
+namespace TradingSystem.EventStore.Constants;
 
 public static class TradingEventTypes
 {
@@ -10,6 +10,8 @@ public static class TradingEventTypes
     
     public const string RiskDecisionTaken = "trading.risk.decision-taken";
     
+    public const string ProcessingFailed = "trading.processing.failed";
+
     public const string ExecutionRequested = "trading.execution.requested";
    
     public const string ExecutionCompleted = "trading.execution.completed";
