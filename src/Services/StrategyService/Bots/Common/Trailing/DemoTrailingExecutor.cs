@@ -41,7 +41,7 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
     where TLegacyExecutor : class, IBotTradeExecutor
     where TLegacyEvents : class, IBotOrderEventHandler
 {
-    private static readonly string[] TrailingBots = ["BOT8012", "BOT8013", "BOT8014", "BOT8015", "BOT8016"];
+    private static readonly string[] TrailingBots = ["BOT8011", "BOT8012", "BOT8013", "BOT8014", "BOT8015", "BOT8016"];
     private static readonly TimeSpan Cooldown = TimeSpan.FromHours(2);
 
     public string BotName => signals.BotName;

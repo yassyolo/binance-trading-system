@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8011.Configuration;
+using StrategyService.Bots.Common.Trailing;
 using TradingSystem.Application.Execution.Contracts;
 using TradingSystem.Application.Healing.Contracts;
 using TradingSystem.Application.Orders;
@@ -17,10 +18,9 @@ public static class DependencyInjection
         services.AddSingleton<IValidateOptions<Bot8011Options>, Bot8011OptionsValidator>();
         
         services.AddSingleton<IBinanceTradingConfiguration>(sp => sp.GetRequiredService<IOptions<Bot8011Options>>().Value);
-        services.AddSingleton<ITradingStrategy, Bot8011Strategy>();
-        services.AddSingleton<IBotTradeExecutor, Bot8011TradeExecutor>();
+        services.AddDemoTrailingBot<Bot8011ObvSignals, Bot8011TradeExecutor, Bot8011PositionEvents>("BOT8011", "4h");
         services.AddSingleton<IBotActivePositionProvider, Bot8011ActivePositionProvider>();
-        services.AddSingleton<IBotOrderEventHandler, Bot8011PositionEvents>();
+
         services.AddSingleton<IBotHealingService, Bot8011HealingService>();
         services.AddSingleton<Bot8011Stop3OrderService>();
         services.AddSingleton<Bot8011TrailingPriceCache>();

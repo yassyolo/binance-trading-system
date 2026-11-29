@@ -11,5 +11,6 @@ public enum PositionMode
     NarrowRange = 7,
     BollingerAdx = 8,
     RsiReversion = 9,
-    KeltnerReversion = 10
+    KeltnerReversion = 10,
+    ObvTrend = 11
 }

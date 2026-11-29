@@ -24,15 +24,17 @@ internal static class FourHourBacktestEntries
             var span = candles.AsSpan(i, 240);
             var high = first.High;
             var low = first.Low;
+            var volume = 0m;
             foreach (var candle in span)
             {
                 high = Math.Max(high, candle.High);
                 low = Math.Min(low, candle.Low);
+                volume += candle.Volume;
             }
 
             var next = candles[i + 240].OpenTimeUtc;
             history.Add(new(first.Symbol, "4h", first.OpenTimeUtc, next.AddMilliseconds(-1),
-                first.Open, high, low, span[^1].Close, 0));
+                first.Open, high, low, span[^1].Close, volume));
             var entry = find(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(history));
             if (entry is { } signal)
                 entries.Add(next, new(new(next.AddMilliseconds(-1),
