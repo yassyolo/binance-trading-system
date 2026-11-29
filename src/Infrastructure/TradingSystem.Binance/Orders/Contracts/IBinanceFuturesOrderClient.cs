@@ -47,6 +47,9 @@ public interface IBinanceFuturesOrderClient
 
     Task CancelAlgoOrderAsync(string symbol, string algoOrderId, CancellationToken ct);
 
+    Task<int> GetSymbolLeverageAsync(string symbol, CancellationToken ct);
+    Task<BinanceAccountRisk> GetAccountRiskAsync(string collateralAsset, CancellationToken ct);
+
     Task<IReadOnlyCollection<BinanceOpenOrder>> GetOpenOrdersAsync(string symbol, CancellationToken ct);
 
     Task<IReadOnlyCollection<BinanceOpenAlgoOrder>> GetOpenAlgoOrdersAsync(string symbol, CancellationToken ct);

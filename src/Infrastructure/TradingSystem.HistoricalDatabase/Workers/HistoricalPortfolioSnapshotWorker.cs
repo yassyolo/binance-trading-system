@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TradingSystem.HistoricalDatabase.Configuration;
@@ -62,6 +62,10 @@ public sealed class HistoricalPortfolioSnapshotWorker(
                         ["gross_notional"] = snapshot.GrossNotional,
                         ["net_notional"] = snapshot.NetNotional,
                         ["estimated_initial_margin"] = snapshot.EstimatedInitialMargin,
+                        ["available_margin"] = snapshot.AvailableMargin,
+                        ["exchange_initial_margin"] = snapshot.ExchangeInitialMargin,
+                        ["open_order_initial_margin"] = snapshot.OpenOrderInitialMargin,
+                        ["account_observed_at_utc"] = snapshot.AccountObservedAtUtc,
                         ["symbols"] = snapshot.Symbols,
                         ["bots"] = snapshot.Bots
                     }), ct);

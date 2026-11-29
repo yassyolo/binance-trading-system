@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using StrategyService.Bots.Bot8011;
 using StrategyService.Bots.Bot8012;
@@ -22,6 +22,9 @@ using TradingSystem.Infrastructure;
 using TradingSystem.Observability;
 using TradingSystem.Operations;
 using TradingSystem.Persistence.PostgreSql;
+using TradingSystem.Persistence.PostgreSql.Portfolio;
+using TradingSystem.PortfolioManagement.Provider;
+using TradingSystem.RiskManagement.Contracts;
 using TradingSystem.Prometheus;
 using TradingSystem.Reconciliation;
 using TradingSystem.Reconciliation.Contracts;
@@ -52,6 +55,10 @@ builder.Services.AddPostgresTradingHistory(builder.Configuration);
 builder.Services.AddServiceHeartbeat(builder.Configuration, "StrategyService");
 builder.Services.AddBotRuntimeOrchestration(builder.Configuration);
 builder.Services.AddCentralRiskManagement(builder.Configuration);
+builder.Services.AddSingleton<IPortfolioAccountSource, BinancePortfolioAccountSource>();
+builder.Services.AddSingleton<IPortfolioEquityPeakStore, PostgresPortfolioEquityPeakStore>();
+builder.Services.AddSingleton<IEntryStopRiskSource, BotEntryStopRiskSource>();
+builder.Services.AddSingleton<IRiskAdmissionReservationStore, PostgresRiskAdmissionReservationStore>();
 builder.Services.AddTradingReconciliation(builder.Configuration);
 builder.Services.AddHostedService<ReconciliationWorker>();
 

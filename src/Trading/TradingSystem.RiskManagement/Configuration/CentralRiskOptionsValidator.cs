@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 
 namespace TradingSystem.RiskManagement.Configuration;
 
@@ -23,6 +23,13 @@ public sealed class CentralRiskOptionsValidator : IValidateOptions<CentralRiskOp
         if (options.MaximumGrossNotionalPerBot < 0 || options.MaximumGrossNotionalPerSymbol < 0
             || options.MaximumAbsoluteNetNotionalPerSymbol < 0)
             e.Add("Gross and net notional limits cannot be negative.");
+
+        if (options.MaximumTradeStopRiskPercent is <= 0 or > 100 ||
+            options.MaximumPortfolioStopRiskPercent < options.MaximumTradeStopRiskPercent ||
+            options.MaximumPortfolioStopRiskPercent > 100)
+            e.Add("Stop-risk limits must satisfy 0 < trade limit <= portfolio limit <= 100.");
+        if (options.RoundTripCostBasisPoints is <= 0 or > 1000)
+            e.Add("RoundTripCostBasisPoints must be positive and at most 1000.");
 
         if (options.MaximumDailyLoss < 0)
             e.Add("MaximumDailyLoss cannot be negative.");

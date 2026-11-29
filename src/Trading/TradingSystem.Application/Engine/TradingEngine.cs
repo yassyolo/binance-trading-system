@@ -135,6 +135,7 @@ public sealed class TradingEngine(
 				new RiskEvaluationContext
 				{
 					Signal = signal,
+					Environment = runtimeConfig?.Environment,
 					MarkPrice = markPrice,
 					ActivePositions = activePositions,
 					EvaluatedAtUtc = now

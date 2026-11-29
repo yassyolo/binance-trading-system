@@ -1,8 +1,8 @@
-﻿using TradingSystem.PortfolioManagement.Models;
+using TradingSystem.PortfolioManagement.Models;
 
 namespace TradingSystem.PortfolioManagement.Performance;
 
 public interface IPortfolioPerformanceSource
 {
-    Task<PortfolioPerformanceSnapshot> GetAsync(decimal currentUnrealizedPnl, decimal startingEquity, DateTime asOfUtc, CancellationToken ct);
+    Task<PortfolioPerformanceSnapshot> GetAsync(string environment, DateTime asOfUtc, CancellationToken ct);
 }

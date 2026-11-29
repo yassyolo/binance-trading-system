@@ -18,6 +18,8 @@ public sealed class CentralRiskManager(
     IPortfolioSnapshotProvider portfolioSnapshotProvider,
     IRiskOrderSizingProvider orderSizingProvider,
     IRiskStateProvider riskStateProvider,
+    IPortfolioAccountSource accountSource,
+    IEntryStopRiskSource entryStopSource,
     IRiskAdmissionReservationStore reservations,
     IClock clock,
     ILogger<CentralRiskManager> logger)
@@ -25,8 +27,6 @@ public sealed class CentralRiskManager(
 {
     private readonly CentralRiskOptions _options = options.Value;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private DateTime _equityDayUtc;
-    private decimal _observedPeakEquity;
 
     public async Task<RiskDecision> EvaluateOpenAsync(RiskEvaluationContext ctx, CancellationToken ct)
     {
@@ -40,15 +40,27 @@ public sealed class CentralRiskManager(
         if (ctx.MarkPrice <= 0 || ctx.Signal.Side is not (PositionSide.Long or PositionSide.Short))
             return RiskDecision.Block("INVALID_MARK_OR_SIDE", "A positive mark price and valid side are required.");
 
-        await _gate.WaitAsync(ct);
+        if (!string.Equals(ctx.Environment, accountSource.EnvironmentName, StringComparison.OrdinalIgnoreCase))
+            return RiskDecision.Block("ACCOUNT_ENVIRONMENT_MISMATCH", "Signal and Binance portfolio must use the same environment.");
 
+        await _gate.WaitAsync(ct);
         try
         {
+            await using var admission = await reservations.AcquireAsync(wait: false, ct);
+            if (admission is null)
+                return RiskDecision.Block("ADMISSION_BUSY", "Another process is evaluating risk for this account.");
+
             var orderSizing = await orderSizingProvider.GetAsync(ctx.Signal.BotName, ct);
-            if (orderSizing is null || orderSizing.Quantity <= 0)
+            if (orderSizing is null || orderSizing.Quantity <= 0 || orderSizing.Leverage is < 1 or > 125)
                 return RiskDecision.Block("ORDER_SIZE_UNKNOWN", $"No risk order size is configured for bot '{ctx.Signal.BotName}'.");
 
-            var candidateNotional = ctx.MarkPrice * orderSizing.Quantity;
+            var stop = await entryStopSource.GetAsync(ctx, ct);
+            if (stop is null || stop.StopDistance <= 0 || stop.ExchangeLeverage is < 1 or > 125 ||
+                (ctx.Signal.Side == PositionSide.Long && stop.StopDistance >= ctx.MarkPrice))
+                return RiskDecision.Block("ENTRY_STOP_UNKNOWN", "A valid protective stop is required before opening a position.");
+
+            var quantity = Math.Max(orderSizing.Quantity, stop.ExecutorQuantity ?? 0m);
+            var candidateNotional = ctx.MarkPrice * quantity;
             if (candidateNotional <= 0)
                 return RiskDecision.Block("INVALID_NOTIONAL", "Candidate order notional is invalid.");
 
@@ -58,7 +70,7 @@ public sealed class CentralRiskManager(
             var evaluationTime = clock.UtcNow;
             portfolioSnapshotProvider.Invalidate();
             var portfolioTask = portfolioSnapshotProvider.GetSnapshotAsync(ct);
-            var riskStateTask = riskStateProvider.GetAsync(evaluationTime, ct);
+            var riskStateTask = riskStateProvider.GetAsync(accountSource.EnvironmentName, evaluationTime, ct);
             try
             {
                 await Task.WhenAll(portfolioTask, riskStateTask);
@@ -79,8 +91,11 @@ public sealed class CentralRiskManager(
             if (_options.BlockWhenReconciliationHasCriticalFindings && riskState.HasCriticalReconciliationFindings)
                 return RiskDecision.Block("CRITICAL_RECONCILIATION", "Critical unresolved reconciliation findings exist.");
 
+            if (snapshot.PendingEntries > 0)
+                return RiskDecision.Block("UNRESOLVED_ENTRY", "The portfolio contains an unresolved exchange entry.");
+
             if (snapshot.Equity <= 0)
-                return RiskDecision.Block("PORTFOLIO_EQUITY_NON_POSITIVE", "Estimated portfolio equity is non-positive.");
+                return RiskDecision.Block("PORTFOLIO_EQUITY_NON_POSITIVE", "Binance portfolio equity is non-positive.");
 
             var dailyRealized = Math.Min(riskState.DailyRealizedPnl, snapshot.RealizedPnlToday);
             if (_options.MaximumDailyLoss > 0 && dailyRealized <= -_options.MaximumDailyLoss)
@@ -91,15 +106,7 @@ public sealed class CentralRiskManager(
                 return RiskDecision.Block("DAILY_MARK_TO_MARKET_LOSS_LIMIT",
                     $"Daily realized PnL plus current unrealized losses is {lossIncludingOpenPositions:F2}.");
 
-            if (_equityDayUtc != now.Date)
-            {
-                _equityDayUtc = now.Date;
-                _observedPeakEquity = 0m;
-            }
-            _observedPeakEquity = Math.Max(_observedPeakEquity, Math.Max(snapshot.PeakEquityToday, snapshot.Equity));
-
-            var dailyDrawdownPercent = Math.Max(Drawdown(_observedPeakEquity, snapshot.Equity),
-                Drawdown(riskState.DailyPeakEquity, riskState.CurrentEquity));
+            var dailyDrawdownPercent = snapshot.DailyDrawdownPercent;
 
             if (_options.MaximumDailyDrawdownPercent > 0 && dailyDrawdownPercent >= _options.MaximumDailyDrawdownPercent)
                 return RiskDecision.Block("DAILY_DRAWDOWN_LIMIT", $"Daily drawdown {dailyDrawdownPercent:F2}% reached the limit {_options.MaximumDailyDrawdownPercent:F2}%.");
@@ -108,13 +115,40 @@ public sealed class CentralRiskManager(
             if (_options.MaximumConsecutiveLosses > 0 && consecutiveLosses >= _options.MaximumConsecutiveLosses)
                 return RiskDecision.Block("CONSECUTIVE_LOSSES_LIMIT", $"Consecutive losses {consecutiveLosses} reached the limit {_options.MaximumConsecutiveLosses}.");
 
-            var activeReservations = reservations.GetActive(now);
+            var activeReservations = await reservations.GetActiveAsync(now, ct);
             var reservedCount = activeReservations.Count;
             var botReservations = activeReservations.Where(x => x.BotName.Equals(ctx.Signal.BotName, StringComparison.OrdinalIgnoreCase)).ToArray();
             var symbolReservations = activeReservations.Where(x => x.Symbol.Equals(ctx.Signal.Symbol, StringComparison.OrdinalIgnoreCase)).ToArray();
             var reservedForBot = botReservations.Length;
             var reservedForSymbol = symbolReservations.Length;
             var reservedNotional = activeReservations.Sum(x => x.Notional);
+            var costRate = _options.RoundTripCostBasisPoints / 10_000m;
+            var leverage = Math.Min(orderSizing.Leverage, stop.ExchangeLeverage);
+            var requiredMargin = candidateNotional / leverage + candidateNotional * costRate;
+            if (snapshot.OpenOrderInitialMargin > 0 && reservedCount == 0)
+                return RiskDecision.Block("UNTRACKED_OPEN_ORDER_MARGIN", "Binance reports margin held by open orders without active risk reservations.");
+            if (requiredMargin + activeReservations.Sum(x => x.RequiredMargin) > snapshot.AvailableMargin)
+                return RiskDecision.Block("INSUFFICIENT_AVAILABLE_MARGIN", "Binance free margin does not cover the candidate and reserved entries.");
+
+            var highestStopReference = ctx.MarkPrice + (ctx.Signal.Side == PositionSide.Short ? stop.StopDistance : 0m);
+            var candidateStopRisk = quantity * (stop.StopDistance + highestStopReference * costRate);
+            if (candidateStopRisk > snapshot.Equity * _options.MaximumTradeStopRiskPercent / 100m)
+                return RiskDecision.Block("TRADE_STOP_RISK_LIMIT", $"Estimated loss to stop for the candidate is {candidateStopRisk:F2}.");
+
+            var openStopRisk = 0m;
+            foreach (var position in snapshot.Positions)
+            {
+                if (position.ProtectiveStopPrice is not > 0)
+                    return RiskDecision.Block("UNVERIFIED_OPEN_STOP",
+                        $"No full-quantity Binance stop was confirmed for '{position.BotName}/{position.PositionId}'.");
+
+                var distance = Math.Abs(position.MarkPrice - position.ProtectiveStopPrice.Value);
+                openStopRisk += position.Quantity * (distance + Math.Max(position.MarkPrice, position.ProtectiveStopPrice.Value) * costRate);
+            }
+
+            var projectedStopRisk = openStopRisk + candidateStopRisk + activeReservations.Sum(x => x.StopRisk);
+            if (projectedStopRisk > snapshot.Equity * _options.MaximumPortfolioStopRiskPercent / 100m)
+                return RiskDecision.Block("PORTFOLIO_STOP_RISK_LIMIT", $"Estimated gross portfolio loss to stops is {projectedStopRisk:F2}.");
 
             if (snapshot.OpenPositions + reservedCount >= _options.MaximumOpenPositions)
                 return RiskDecision.Block("MAX_OPEN_POSITIONS", $"Maximum total open positions reached. Current = {snapshot.OpenPositions}, Reserved = {reservedCount}, Limit = {_options.MaximumOpenPositions}.");
@@ -153,14 +187,21 @@ public sealed class CentralRiskManager(
             if (projectedTotalNotional > _options.MaximumEstimatedNotional)
                 return RiskDecision.Block("MAX_ESTIMATED_NOTIONAL", $"Projected gross notional {projectedTotalNotional:F2} exceeds {_options.MaximumEstimatedNotional:F2}.");
 
-            reservations.Add(new RiskAdmissionReservation(
+            now = clock.UtcNow;
+            if (snapshot.AccountObservedAtUtc.Date != now.Date || now < snapshot.AccountObservedAtUtc ||
+                now - snapshot.AccountObservedAtUtc > TimeSpan.FromSeconds(portfolioOptions.Value.MaximumAccountSnapshotAgeSeconds))
+                return RiskDecision.Block("STALE_BINANCE_ACCOUNT", "The Binance account snapshot expired during admission.");
+
+            await reservations.AddAsync(new RiskAdmissionReservation(
                 ctx.Signal.SignalId,
                 ctx.Signal.BotName,
                 ctx.Signal.Symbol,
                 ctx.Signal.Side,
-                orderSizing.Quantity,
+                quantity,
                 candidateNotional,
-                now.AddSeconds(_options.AdmissionReservationSeconds)));
+                now.AddSeconds(_options.AdmissionReservationSeconds),
+                requiredMargin,
+                candidateStopRisk), ct);
 
             logger.LogInformation("Risk admission allowed. SignalId = {SignalId}, Bot = {Bot}, Symbol = {Symbol}, Side = {Side}, CandidateNotional = {Notional}, OpenPositions = {OpenPositions}, ProjectedGross = {ProjectedGross}",
                 ctx.Signal.SignalId,
@@ -188,9 +229,6 @@ public sealed class CentralRiskManager(
         }
     }
 
-    private static decimal Drawdown(decimal peak, decimal equity)
-        => peak > 0 ? Math.Max(peak - equity, 0m) / peak * 100m : 0m;
-
     public async Task CompleteAsync(string signalId, bool executionSucceeded, bool executionAttempted, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(signalId))
@@ -209,7 +247,8 @@ public sealed class CentralRiskManager(
                 return;
             }
 
-            if (reservations.RemoveBySignalId(signalId))
+            await using var admission = await reservations.AcquireAsync(wait: true, ct);
+            if (await reservations.RemoveBySignalIdAsync(signalId, ct))
                 logger.LogInformation("Risk admission reservation completed. SignalId = {SignalId}, ExecutionSucceeded = {ExecutionSucceeded}", signalId, executionSucceeded);
         }
         finally

@@ -1,4 +1,4 @@
-﻿using Dapper;
+using Dapper;
 using Microsoft.Extensions.Logging;
 using TradingSystem.Persistence.PostgreSql.Connections;
 using TradingSystem.PortfolioManagement.Models;
@@ -11,7 +11,7 @@ public sealed class PostgresPortfolioPerformanceSource(
     ILogger<PostgresPortfolioPerformanceSource> logger)
     : IPortfolioPerformanceSource
 {
-    public async Task<PortfolioPerformanceSnapshot> GetAsync(decimal currentUnrealizedPnl, decimal startingEquity, DateTime asOfUtc, CancellationToken ct)
+    public async Task<PortfolioPerformanceSnapshot> GetAsync(string environment, DateTime asOfUtc, CancellationToken ct)
     {
         const string sql = SettledPortfolioPnl.ClosedToday + """
             select realized_pnl
@@ -26,7 +26,7 @@ public sealed class PostgresPortfolioPerformanceSource(
         var closedPnls = (await connection.QueryAsync<decimal?>(
             new CommandDefinition(
                 sql,
-                new { DayStartUtc = dayStartUtc, AsOfUtc = asOfUtc },
+                new { DayStartUtc = dayStartUtc, AsOfUtc = asOfUtc, Environment = environment },
                 commandTimeout: connectionFactory.CommandTimeoutSeconds,
                 cancellationToken: ct)))
                 .AsList();
@@ -35,24 +35,9 @@ public sealed class PostgresPortfolioPerformanceSource(
             throw new InvalidOperationException("One or more closed positions have incomplete realized PnL.");
 
         var realizedToday = closedPnls.Sum(pnl => pnl.GetValueOrDefault());
-        var runningEquity = startingEquity;
-        var peakEquity = startingEquity;
-        var consecutiveLosses = 0;
-
-        foreach (var pnl in closedPnls.Select(value => value.GetValueOrDefault()))
-        {
-            runningEquity += pnl;
-
-            peakEquity = Math.Max(peakEquity, runningEquity);
-
-            consecutiveLosses = pnl < 0 ? consecutiveLosses + 1 : 0;
-        }
-
-        var currentEquity = startingEquity + realizedToday + currentUnrealizedPnl;
-        peakEquity = Math.Max(peakEquity, currentEquity);
-
+        var consecutiveLosses = closedPnls.AsEnumerable().Reverse().TakeWhile(pnl => pnl < 0).Count();
         logger.LogDebug("Portfolio performance loaded. RealizedToday = {RealizedToday}, ConsecutiveLosses = {ConsecutiveLosses}", realizedToday, consecutiveLosses);
 
-        return new PortfolioPerformanceSnapshot(realizedToday, peakEquity, consecutiveLosses, asOfUtc);
+        return new PortfolioPerformanceSnapshot(realizedToday, consecutiveLosses);
     }
 }

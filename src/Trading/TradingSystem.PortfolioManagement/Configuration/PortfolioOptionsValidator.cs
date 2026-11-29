@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Options;
 
 namespace TradingSystem.PortfolioManagement.Configuration;
 
@@ -8,8 +8,14 @@ public sealed class PortfolioOptionsValidator : IValidateOptions<PortfolioOption
     {
         var e = new List<string>();
 
-        if (options.InitialEquity <= 0)
-            e.Add("InitialEquity must be greater than zero.");
+        if (string.IsNullOrWhiteSpace(options.AccountId) || options.AccountId.Contains('/'))
+            e.Add("AccountId must be nonempty and cannot contain '/'.");
+        if (options.CollateralAsset is not ("USDC" or "USDT"))
+            e.Add("CollateralAsset must be USDC or USDT.");
+        if (options.MaximumAccountSnapshotAgeSeconds is < 1 or > 60)
+            e.Add("MaximumAccountSnapshotAgeSeconds must be between 1 and 60.");
+        if (options.PositionQuantityTolerance is < 0 or > 0.00000001m)
+            e.Add("PositionQuantityTolerance must be between 0 and 0.00000001.");
 
         if (options.SnapshotCacheMilliseconds < 0)
             e.Add("SnapshotCacheMilliseconds cannot be negative.");

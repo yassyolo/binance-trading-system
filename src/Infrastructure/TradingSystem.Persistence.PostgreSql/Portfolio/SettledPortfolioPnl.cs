@@ -1,4 +1,4 @@
-﻿
+
 namespace TradingSystem.Persistence.PostgreSql.Portfolio;
 
 internal static class SettledPortfolioPnl
@@ -36,6 +36,7 @@ internal static class SettledPortfolioPnl
                    and p.quantity > 0
             ) fills on p.realized_pnl is null
             where p.status = 'Closed'
+              and p.environment = @Environment
               and p.closed_at_utc >= @DayStartUtc
               and p.closed_at_utc <= @AsOfUtc
         )

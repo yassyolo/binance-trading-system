@@ -1,4 +1,4 @@
-﻿namespace TradingSystem.PortfolioManagement.Configuration;
+namespace TradingSystem.PortfolioManagement.Configuration;
 
 public sealed class PortfolioOptions
 {
@@ -6,7 +6,10 @@ public sealed class PortfolioOptions
 
     public bool Enabled { get; set; } = true;
     
-    public decimal InitialEquity { get; set; } = 10_000m;
+    public string AccountId { get; set; } = "default";
+    public string CollateralAsset { get; set; } = "USDC";
+    public int MaximumAccountSnapshotAgeSeconds { get; set; } = 10;
+    public decimal PositionQuantityTolerance { get; set; } = 0.00000001m;
     
     public int SnapshotCacheMilliseconds { get; set; } = 500;
     

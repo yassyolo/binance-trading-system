@@ -1,4 +1,4 @@
-﻿using TradingSystem.RiskManagement.Models;
+using TradingSystem.RiskManagement.Models;
 
 namespace TradingSystem.RiskManagement.Configuration;
 
@@ -21,6 +21,12 @@ public sealed class CentralRiskOptions
     public decimal MaximumGrossNotionalPerSymbol { get; set; }
 
     public decimal MaximumAbsoluteNetNotionalPerSymbol { get; set; }
+
+    public decimal MaximumTradeStopRiskPercent { get; set; } = 0.5m;
+
+    public decimal MaximumPortfolioStopRiskPercent { get; set; } = 1m;
+
+    public decimal RoundTripCostBasisPoints { get; set; } = 16m;
 
     public decimal MaximumDailyLoss { get; set; } = 500m;
     

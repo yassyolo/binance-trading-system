@@ -130,6 +130,49 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
             }).ToArray();
     }
 
+    public async Task<int> GetSymbolLeverageAsync(string symbol, CancellationToken ct)
+    {
+        var normalized = NormalizeSymbol(symbol);
+        using var document = JsonDocument.Parse(await SendSignedAsync(HttpMethod.Get, "fapi/v1/symbolConfig",
+            new() { ["symbol"] = normalized }, ct));
+        var config = document.RootElement.EnumerateArray().Single(s => StringValue(s, "symbol") == normalized);
+        return config.GetProperty("leverage").GetInt32();
+    }
+
+    public async Task<BinanceAccountRisk> GetAccountRiskAsync(string collateralAsset, CancellationToken ct)
+    {
+        using var document = JsonDocument.Parse(
+            await SendSignedAsync(HttpMethod.Get, "fapi/v2/account", new(), ct));
+        var root = document.RootElement;
+        var multiAsset = root.GetProperty("multiAssetsMargin").GetBoolean();
+        var collateral = multiAsset ? root : root.GetProperty("assets").EnumerateArray()
+            .Single(asset => StringValue(asset, "asset").Equals(collateralAsset, StringComparison.Ordinal));
+        var positions = root.GetProperty("positions").EnumerateArray()
+            .Select(p => new BinanceAccountPosition(StringValue(p, "symbol"),
+                StringValue(p, "positionSide"), RequiredNumber(p, "positionAmt")))
+            .Where(p => p.Quantity != 0)
+            .ToArray();
+
+        return new(multiAsset ? "USD" : collateralAsset,
+            RequiredNumber(collateral, multiAsset ? "totalMarginBalance" : "marginBalance"),
+            RequiredNumber(collateral, "availableBalance"),
+            RequiredNumber(collateral, multiAsset ? "totalUnrealizedProfit" : "unrealizedProfit"),
+            RequiredNumber(collateral, multiAsset ? "totalInitialMargin" : "initialMargin"),
+            RequiredNumber(collateral, multiAsset ? "totalOpenOrderInitialMargin" : "openOrderInitialMargin"),
+            positions);
+    }
+
+    private static decimal RequiredNumber(JsonElement element, string name)
+    {
+        var value = element.GetProperty(name);
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number))
+            return number;
+        if (value.ValueKind == JsonValueKind.String &&
+            decimal.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number))
+            return number;
+        throw new JsonException($"Invalid Binance account field '{name}'.");
+    }
+
     public async Task<IReadOnlyCollection<BinanceOpenAlgoOrder>> GetOpenAlgoOrdersAsync(string symbol, CancellationToken ct)
     {
         using var document = JsonDocument.Parse(
@@ -145,6 +188,8 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
                 Symbol = StringValue(o, "symbol"),
                 AlgoOrderId = FlexibleString(o, "algoId"),
                 ClientAlgoId = StringValue(o, "clientAlgoId"),
+                Side = StringValue(o, "side"),
+                WorkingType = StringValue(o, "workingType"),
                 PositionSide = StringValue(o, "positionSide"),
                 Status = StringValue(o, "algoStatus"),
                 TriggerPrice = NumberValue(o, "triggerPrice"),

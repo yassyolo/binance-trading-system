@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -20,7 +20,6 @@ public static class DependencyInjection
         services.AddSingleton<IValidateOptions<CentralRiskOptions>, CentralRiskOptionsValidator>();
 
         services.TryAddSingleton<IRiskOrderSizingProvider, ConfiguredRiskOrderSizingProvider>();
-        services.AddSingleton<IRiskAdmissionReservationStore, InMemoryRiskAdmissionReservationStore>();
 
         services.AddSingleton<CentralRiskManager>();
         services.AddSingleton<ICentralRiskManager>(sp => sp.GetRequiredService<CentralRiskManager>());

@@ -1,4 +1,4 @@
-﻿using TradingSystem.Domain.Enums;
+using TradingSystem.Domain.Enums;
 
 namespace TradingSystem.PortfolioManagement.Models;
 
@@ -14,4 +14,5 @@ public sealed record PortfolioPositionSnapshot(
     decimal SignedNotional,
     decimal UnrealizedPnl,
     decimal EstimatedInitialMargin,
-    DateTime OpenedAtUtc);
+    DateTime OpenedAtUtc,
+    decimal? ProtectiveStopPrice = null);

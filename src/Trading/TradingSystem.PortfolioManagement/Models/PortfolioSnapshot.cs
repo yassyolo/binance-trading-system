@@ -1,4 +1,4 @@
-﻿namespace TradingSystem.PortfolioManagement.Models;
+namespace TradingSystem.PortfolioManagement.Models;
 
 public sealed record PortfolioSnapshot(
     DateTime GeneratedAtUtc,
@@ -16,4 +16,9 @@ public sealed record PortfolioSnapshot(
     decimal EstimatedInitialMargin,
     IReadOnlyCollection<PortfolioPositionSnapshot> Positions,
     IReadOnlyCollection<SymbolExposureSnapshot> Symbols,
-    IReadOnlyCollection<BotExposureSnapshot> Bots);
+    IReadOnlyCollection<BotExposureSnapshot> Bots,
+    DateTime AccountObservedAtUtc = default,
+    decimal AvailableMargin = 0,
+    int PendingEntries = 0,
+    decimal OpenOrderInitialMargin = 0,
+    decimal ExchangeInitialMargin = 0);

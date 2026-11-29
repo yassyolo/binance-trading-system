@@ -1,4 +1,4 @@
-﻿using Dapper;
+using Dapper;
 using TradingSystem.Persistence.PostgreSql.Connections;
 using TradingSystem.Reconciliation.Contracts;
 using TradingSystem.Persistence.PostgreSql.Portfolio;
@@ -12,11 +12,11 @@ public sealed class PostgresRiskStateProvider(
     IReconciliationFindingStore reconciliationFindings)
     : IRiskStateProvider
 {
-    public async Task<RiskStateSnapshot> GetAsync(DateTime atUtc, CancellationToken ct)
+    public async Task<RiskStateSnapshot> GetAsync(string environment, DateTime atUtc, CancellationToken ct)
     {
         var normalizedAtUtc = atUtc.Kind == DateTimeKind.Utc ? atUtc : atUtc.ToUniversalTime();
 
-        var row = await LoadLiveStateAsync(normalizedAtUtc, ct);
+        var row = await LoadLiveStateAsync(environment, normalizedAtUtc, ct);
 
         var hasCriticalFindings = await reconciliationFindings.HasUnresolvedCriticalAsync(ct);
 
@@ -29,7 +29,7 @@ public sealed class PostgresRiskStateProvider(
             row.HasIncompleteSettledPnl);
     }
 
-    private async Task<RiskRow> LoadLiveStateAsync(DateTime atUtc, CancellationToken ct)
+    private async Task<RiskRow> LoadLiveStateAsync(string environment, DateTime atUtc, CancellationToken ct)
     {
         const string sql = SettledPortfolioPnl.ClosedToday + """
             ,
@@ -69,7 +69,7 @@ public sealed class PostgresRiskStateProvider(
         return await connection.QuerySingleAsync<RiskRow>(
             new CommandDefinition(
                 sql,
-                new { AsOfUtc = atUtc, DayStartUtc = atUtc.Date },
+                new { AsOfUtc = atUtc, DayStartUtc = atUtc.Date, Environment = environment },
                 commandTimeout: connections.CommandTimeoutSeconds,
                 cancellationToken: ct));
     }

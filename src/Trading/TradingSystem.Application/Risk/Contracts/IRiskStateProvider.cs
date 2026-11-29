@@ -1,8 +1,8 @@
-﻿using TradingSystem.Application.Risk.Models;
+using TradingSystem.Application.Risk.Models;
 
 namespace TradingSystem.Application.Risk.Contracts;
 
 public interface IRiskStateProvider
 {
-    Task<RiskStateSnapshot> GetAsync(DateTime atUtc, CancellationToken ct);
+    Task<RiskStateSnapshot> GetAsync(string environment, DateTime atUtc, CancellationToken ct);
 }
