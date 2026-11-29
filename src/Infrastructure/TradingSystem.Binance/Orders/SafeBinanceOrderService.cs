@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Logging;
+using System.Text.Json;
+using TradingSystem.Binance.Exceptions;
 using TradingSystem.Binance.Orders.Contracts;
 using TradingSystem.Binance.Orders.Models;
 
@@ -26,6 +28,42 @@ public sealed class SafeBinanceOrderService(
             logger.LogWarning(ex, "Market order submit outcome is unknown. Recovering by client order id. Symbol = {Symbol}, ClientOrderId = {ClientOrderId}", symbol, clientOrderId);
 
             return await RecoverOrderByClientIdAsync(symbol, clientOrderId, ex, ct);
+        }
+    }
+
+    public async Task<BinanceOrderResult> CloseMarketAndConfirmAsync(
+        string symbol, string side, string positionSide, decimal quantity, string clientOrderId, CancellationToken ct)
+    {
+        BinanceOrderResult order;
+        try
+        {
+            // A client order ID can be reused once the original order is no longer open.
+            // Look it up first so retries cannot send a second close after a fill.
+            order = await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
+        }
+        catch (BinanceApiException ex) when (HasErrorCode(ex, -2013))
+        {
+            order = await SafePlaceMarketOrderAsync(symbol, side, positionSide, quantity, clientOrderId, ct);
+        }
+
+        var filled = await WaitForFillAsync(symbol, order, clientOrderId, ct);
+        if (filled.ExecutedQuantity != quantity)
+            throw new InvalidOperationException($"Close '{clientOrderId}' did not confirm the expected quantity.");
+        return filled;
+    }
+
+    private static bool HasErrorCode(BinanceApiException exception, int expected)
+    {
+        try
+        {
+            using var payload = JsonDocument.Parse(exception.ResponseBody);
+            return payload.RootElement.ValueKind == JsonValueKind.Object &&
+                payload.RootElement.TryGetProperty("code", out var code) &&
+                code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out var actual) && actual == expected;
+        }
+        catch (JsonException)
+        {
+            return false;
         }
     }
 
@@ -250,9 +288,7 @@ public sealed class SafeBinanceOrderService(
         => order.Status?.Equals("FILLED", StringComparison.OrdinalIgnoreCase) == true;
 
     private static bool HasUsableFillEconomics(BinanceOrderResult order)
-        => order.AveragePrice is > 0 
-        || order.ExecutedQuantity is > 0 
-        && order.CumulativeQuoteQuantity is > 0;
+        => order.ExecutedQuantity is > 0 && (order.AveragePrice is > 0 || order.CumulativeQuoteQuantity is > 0);
 
     private static void ThrowIfTerminal(BinanceOrderResult order)
     {

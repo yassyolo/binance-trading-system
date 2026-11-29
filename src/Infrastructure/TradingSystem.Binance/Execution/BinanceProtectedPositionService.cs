@@ -42,6 +42,11 @@ public sealed class BinanceProtectedPositionService(
 
         var filled = await safeOrders.WaitForFillAsync(symbol, parent, parentId, ct);
 
+        var filledQuantity = filled.ExecutedQuantity ??
+            throw new InvalidOperationException($"Entry '{parentId}' has no confirmed executed quantity.");
+        if (filledQuantity <= 0)
+            throw new InvalidOperationException($"Entry '{parentId}' has no positive executed quantity.");
+
         BinanceOrderResult? tpOrder = null;
         BinanceAlgoOrderResult? slOrder = null;
 
@@ -61,28 +66,21 @@ public sealed class BinanceProtectedPositionService(
 
             var tp = await exchangeInfo.RoundPriceAsync(symbol, tpRaw, ct);
             var sl = await exchangeInfo.RoundPriceAsync(symbol, slRaw, ct);
-            var tpQty = await exchangeInfo.RoundQuantityAsync(symbol, quantity / 2m, ct);
+            var tpQty = await exchangeInfo.RoundQuantityAsync(symbol, filledQuantity / 2m, ct);
 
             if (tpQty <= 0)
                 throw new InvalidOperationException("Partial TP quantity is below Binance minimum.");
 
-            tpOrder = await ordersClient.PlaceLimitOrderAsync(
-                symbol,
-                BinanceOrderSide.Close(side),
-                BinanceOrderSide.Position(side),
-                tpQty,
-                tp,
-                tpId,
-                ct);
-
             slOrder = await ordersClient.PlaceStopMarketAlgoOrderAsync(
-                symbol,
-                BinanceOrderSide.Close(side),
-                BinanceOrderSide.Position(side),
-                quantity,
-                sl,
-                slId,
-                ct);
+                symbol, BinanceOrderSide.Close(side), BinanceOrderSide.Position(side),
+                filledQuantity, sl, slId, ct);
+
+            if (string.IsNullOrWhiteSpace(slOrder.AlgoOrderId) || slOrder.Status != "NEW")
+                throw new InvalidOperationException($"Initial stop '{slId}' was not confirmed as open.");
+
+            tpOrder = await ordersClient.PlaceLimitOrderAsync(
+                symbol, BinanceOrderSide.Close(side), BinanceOrderSide.Position(side),
+                tpQty, tp, tpId, ct);
 
             var now = clock.UtcNow;
 
@@ -93,8 +91,8 @@ public sealed class BinanceProtectedPositionService(
                 Symbol = symbol,
                 Side = side,
                 Mode = PositionMode.Stop3,
-                Quantity = quantity,
-                RemainingQuantity = quantity,
+                Quantity = filledQuantity,
+                RemainingQuantity = filledQuantity,
                 EntryPrice = entry,
                 ParentClientId = parentId,
                 ParentOrderId = filled.OrderId,
@@ -123,7 +121,7 @@ public sealed class BinanceProtectedPositionService(
                     id,
                     symbol,
                     side,
-                    quantity,
+                    filledQuantity,
                     tpOrder?.OrderId,
                     tpId,
                     slOrder?.AlgoOrderId,
@@ -154,6 +152,26 @@ public sealed class BinanceProtectedPositionService(
             position.TpStatus = "CANCELED";
         }
 
+        if (position.RemainingQuantity > 0)
+        {
+            var closeClientId = BinanceClientOrderId.Create(
+                position.BotName,
+                "CL",
+                position.ShortId);
+
+            var closeOrder = await safeOrders.CloseMarketAndConfirmAsync(
+                position.Symbol,
+                BinanceOrderSide.Close(position.Side),
+                BinanceOrderSide.Position(position.Side),
+                position.RemainingQuantity,
+                closeClientId,
+                ct);
+
+            position.CloseClientId = closeClientId;
+            position.CloseOrderId = closeOrder.OrderId;
+            position.CloseStatus = closeOrder.Status;
+        }
+
         if (!position.SlExecuted && !string.IsNullOrWhiteSpace(position.SlOrderId))
         {
             await TryCancelAlgoOrderAsync(position.Symbol, position.SlOrderId, ct);
@@ -167,25 +185,6 @@ public sealed class BinanceProtectedPositionService(
             position.Stop3Status = "CANCELED";
         }
 
-        if (position.RemainingQuantity <= 0)
-            return;
-
-        var closeClientId = BinanceClientOrderId.Create(
-            position.BotName,
-            "CL",
-            position.ShortId);
-
-        var closeOrder = await safeOrders.SafePlaceMarketOrderAsync(
-            position.Symbol,
-            BinanceOrderSide.Close(position.Side),
-            BinanceOrderSide.Position(position.Side),
-            position.RemainingQuantity,
-            closeClientId,
-            ct);
-
-        position.CloseClientId = closeClientId;
-        position.CloseOrderId = closeOrder.OrderId;
-        position.CloseStatus = closeOrder.Status;
     }
 
     public async Task CompensateFailedPersistenceAsync(BotPosition position, CancellationToken ct)
@@ -240,24 +239,16 @@ public sealed class BinanceProtectedPositionService(
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(slOrderId))
+        if (quantity > 0)
         {
-            await safeOrders.SafeCancelAlgoAsync(symbol, slOrderId, slClientId, ct);
+            var closeClientId = BinanceClientOrderId.Create(bot, "CL", shortId);
+            await safeOrders.CloseMarketAndConfirmAsync(symbol, BinanceOrderSide.Close(side),
+                BinanceOrderSide.Position(side), quantity, closeClientId, ct);
         }
 
-        if (quantity <= 0)
-            return;
-
-        var closeClientId = BinanceClientOrderId.Create(bot, "CL", shortId);
-        var close = await safeOrders.SafePlaceMarketOrderAsync(
-            symbol,
-            BinanceOrderSide.Close(side),
-            BinanceOrderSide.Position(side),
-            quantity,
-            closeClientId,
-            ct);
-
-        await safeOrders.WaitForFillAsync(symbol, close, closeClientId, ct);
+        if (!string.IsNullOrWhiteSpace(slOrderId) &&
+            !await safeOrders.SafeCancelAlgoAsync(symbol, slOrderId, slClientId, ct))
+            throw new InvalidOperationException($"Stop '{slOrderId}' cancellation could not be confirmed.");
     }
 
     private async Task TryCancelOrderAsync(string symbol, string orderId, CancellationToken ct)

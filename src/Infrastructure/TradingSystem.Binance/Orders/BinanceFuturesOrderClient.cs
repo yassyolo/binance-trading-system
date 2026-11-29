@@ -443,7 +443,7 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
             Symbol = StringValue(root, "symbol"),
             ClientOrderId = StringValue(root, "clientAlgoId"),
             AlgoOrderId = FlexibleString(root, "algoId"),
-            Status = StringValue(root, "status")
+            Status = root.TryGetProperty("algoStatus", out _) ? StringValue(root, "algoStatus") : StringValue(root, "status")
         };
     }
 

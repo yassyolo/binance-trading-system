@@ -158,7 +158,7 @@ public sealed class BinanceTpOnlyPositionService(
             "CL",
             position.ShortId);
 
-        var close = await safeOrders.SafePlaceMarketOrderAsync(
+        var close = await safeOrders.CloseMarketAndConfirmAsync(
             position.Symbol,
             BinanceOrderSide.Close(position.Side),
             BinanceOrderSide.Position(position.Side),
@@ -219,7 +219,7 @@ public sealed class BinanceTpOnlyPositionService(
             "CL",
             shortId);
 
-        var close = await safeOrders.SafePlaceMarketOrderAsync(
+        var close = await safeOrders.CloseMarketAndConfirmAsync(
             symbol,
             BinanceOrderSide.Close(side),
             BinanceOrderSide.Position(side),
