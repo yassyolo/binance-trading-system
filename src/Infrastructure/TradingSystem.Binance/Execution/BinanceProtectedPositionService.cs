@@ -246,7 +246,7 @@ public sealed class BinanceProtectedPositionService(
                 BinanceOrderSide.Position(side), quantity, closeClientId, ct);
         }
 
-        if (!string.IsNullOrWhiteSpace(slOrderId) &&
+        if ((!string.IsNullOrWhiteSpace(slOrderId) || !string.IsNullOrWhiteSpace(slClientId)) &&
             !await safeOrders.SafeCancelAlgoAsync(symbol, slOrderId, slClientId, ct))
             throw new InvalidOperationException($"Stop '{slOrderId}' cancellation could not be confirmed.");
     }
@@ -282,7 +282,7 @@ public sealed class BinanceProtectedPositionService(
     }
 
     private static bool IsUnknownOrder(BinanceApiException exception)
-        => exception.ResponseBody.Contains("\"code\":-2011", StringComparison.Ordinal);
+        => exception.HasErrorCode(-2011);
 
     private static decimal Price(BinanceOrderResult order)
         => order.AveragePrice is > 0

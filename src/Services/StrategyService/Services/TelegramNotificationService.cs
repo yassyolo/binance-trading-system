@@ -4,50 +4,40 @@ using StrategyService.Services.Configuration;
 namespace StrategyService.Services;
 
 public sealed class TelegramNotificationService(
-    HttpClient http, 
-    IOptions<TelegramOptions> options, 
+    HttpClient http,
+    IOptions<TelegramOptions> options,
     ILogger<TelegramNotificationService> logger)
 {
-    private readonly TelegramOptions _options = options.Value;
-
     public async Task SendAsync(string message, CancellationToken ct)
+        => await TrySendAsync(message, ct);
+
+    public async Task<bool> TrySendAsync(string message, CancellationToken ct)
     {
-        if (!_options.Enabled)
-        {
-            logger.LogWarning("Telegram notifications are disabled.");
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(_options.BotToken))
-        {
-            logger.LogWarning("Telegram BotToken is missing.");
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(_options.ChatId))
-        {
-            logger.LogWarning("Telegram ChatId is missing.");
-            return;
-        }
+        var settings = options.Value;
+        if (!settings.Enabled || string.IsNullOrWhiteSpace(settings.BotToken) || string.IsNullOrWhiteSpace(settings.ChatId))
+            return false;
 
         try
         {
-            using var body = new FormUrlEncodedContent([new("chat_id", _options.ChatId), new("text", message) ]);
+            var length = Math.Min(message.Length, 4000);
+            if (length < message.Length && length > 0 && char.IsHighSurrogate(message[length - 1]))
+                length--;
 
-            using var response = await http.PostAsync($"https://api.telegram.org/bot{_options.BotToken}/sendMessage", body, ct);
-            var responseBody = await response.Content.ReadAsStringAsync(ct);
-
+            using var body = new FormUrlEncodedContent([new("chat_id", settings.ChatId), new("text", message[..length])]);
+            using var response = await http.PostAsync($"https://api.telegram.org/bot{settings.BotToken}/sendMessage", body, ct);
             if (!response.IsSuccessStatusCode)
             {
-                logger.LogWarning("Telegram returned HTTP {StatusCode}. Response: {Response}", (int)response.StatusCode, responseBody);
-                return;
+                logger.LogWarning("Telegram returned HTTP {StatusCode}.", (int)response.StatusCode);
+                return false;
             }
 
-            logger.LogInformation("Telegram notification sent successfully.");
+            return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!ct.IsCancellationRequested)
         {
-            logger.LogWarning(ex, "Telegram notification failed.");
+
+            logger.LogWarning("Telegram delivery failed with {ExceptionType}.", ex.GetType().Name);
+            return false;
         }
     }
 }

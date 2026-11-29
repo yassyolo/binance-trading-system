@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Worker">
+<Project Sdk="Microsoft.NET.Sdk.Worker">
 	<PropertyGroup>
 		<TargetFramework>net9.0</TargetFramework>
 	</PropertyGroup>
@@ -14,7 +14,7 @@
 		<ProjectReference Include="../TradingSystem.Backtesting.Bots/TradingSystem.Backtesting.Bots.csproj" />
 		<ProjectReference Include="../TradingSystem.Analytics/TradingSystem.Analytics.csproj" />
 		<ProjectReference Include="../../Infrastructure/TradingSystem.Binance/TradingSystem.Binance.csproj" />
-		<ProjectReference Include="../../Dashboard/TradingSystem.Dashboard.Contracts/TradingSystem.Dashboard.Contracts.csproj" />
+		<ProjectReference Include="../../Dashboard/TradingSystem.Dashboard.Application/TradingSystem.Dashboard.Application.csproj" />
 	</ItemGroup>
 	<ItemGroup>
 		<ProjectReference Include="../../Operations/TradingSystem.Operations/TradingSystem.Operations.csproj" />

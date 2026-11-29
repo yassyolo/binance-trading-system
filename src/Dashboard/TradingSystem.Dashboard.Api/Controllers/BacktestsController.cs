@@ -1,9 +1,9 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using TradingSystem.Dashboard.Api.Validation;
 using TradingSystem.Dashboard.Application.Contracts;
-using TradingSystem.Dashboard.Contracts.Models.Backtesting;
+using TradingSystem.Dashboard.Application.Models.Backtesting;
 
 namespace TradingSystem.Dashboard.Api.Controllers;
 

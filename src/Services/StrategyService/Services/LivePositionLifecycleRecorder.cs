@@ -1,4 +1,4 @@
-﻿using TradingSystem.Application.Positions.Contracts;
+using TradingSystem.Application.Positions.Contracts;
 using TradingSystem.BotRuntime.Configuration.Contracts;
 using TradingSystem.Domain.Positions;
 using TradingSystem.EventStore.Constants;
@@ -16,6 +16,7 @@ public sealed class LivePositionLifecycleRecorder(
     ITradingPipelineRecorder history,
     ITradingEventStore eventStore,
     ITradingEnvironmentProvider fallbackEnvironment,
+    TelegramOperationalAlerts alerts,
     ILogger<LivePositionLifecycleRecorder> logger)
 {
     private const string UnknownStrategyVersion = "unknown";
@@ -96,6 +97,8 @@ public sealed class LivePositionLifecycleRecorder(
                 Reason = reason ?? position.CloseStatus
             },
             ct);
+
+        await alerts.PositionClosedAsync(environment, botName, position.Symbol, shortId, reason ?? position.CloseStatus, ct);
     }
 
     public async Task RepairAsync(BotPosition position, CancellationToken ct)

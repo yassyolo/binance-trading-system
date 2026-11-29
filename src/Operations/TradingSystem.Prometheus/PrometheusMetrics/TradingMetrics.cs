@@ -1,4 +1,4 @@
-﻿using global::Prometheus;
+using global::Prometheus;
 
 namespace TradingSystem.Prometheus.PrometheusMetrics;
 
@@ -28,6 +28,27 @@ public sealed class TradingMetrics
         "trading_processing_failures_total",
         "Signal or order processing failures.",
         new CounterConfiguration { LabelNames = ["component", "bot", "exception"] });
+
+    public Gauge PortfolioSnapshotTimestamp { get; } = Metrics.CreateGauge(
+        "trading_portfolio_snapshot_timestamp_seconds",
+        "Unix timestamp of the Binance account data used by the exporter.");
+
+    public Gauge PortfolioAvailableMargin { get; } = Metrics.CreateGauge(
+        "trading_portfolio_available_margin",
+        "Current free margin reported by Binance.");
+
+    public Counter RiskBlocks { get; } = Metrics.CreateCounter(
+        "trading_risk_blocks_total", "Entry attempts blocked by central risk.");
+
+    public Gauge ReconciliationCriticalFindings { get; } = Metrics.CreateGauge(
+        "trading_reconciliation_critical_findings", "Critical findings detected in the latest completed reconciliation cycle.",
+        new GaugeConfiguration { SuppressInitialValue = true });
+
+    public Counter ReconciliationAutoHealed { get; } = Metrics.CreateCounter(
+        "trading_reconciliation_auto_healed_total", "Reconciliation findings corrected automatically.");
+
+    public Gauge PortfolioOpenOrderMargin { get; } = Metrics.CreateGauge(
+        "trading_portfolio_open_order_initial_margin", "Binance initial margin held by open orders.");
 
     public Gauge PortfolioEquity { get; } = Metrics.CreateGauge(
         "trading_portfolio_equity",

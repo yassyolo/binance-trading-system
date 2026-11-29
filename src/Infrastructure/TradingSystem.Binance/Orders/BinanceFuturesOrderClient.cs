@@ -393,7 +393,7 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
         if (value.ValueKind == JsonValueKind.Number && value.TryGetDecimal(out var number))
             return number;
 
-        return decimal.TryParse(value.GetString(), NumberStyles.Any, CultureInfo.InvariantCulture, out number)
+        return value.ValueKind == JsonValueKind.String && decimal.TryParse(value.GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out number)
             ? number
             : 0;
     }
@@ -406,7 +406,7 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
         if (value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number))
             return number;
 
-        return long.TryParse(value.GetString(), out number)
+        return value.ValueKind == JsonValueKind.String && long.TryParse(value.GetString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out number)
             ? number
             : null;
     }
@@ -428,6 +428,7 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
             OrderId = FlexibleString(r, "orderId"),
             Status = StringValue(r, "status"),
             AveragePrice = NumberValue(r, "avgPrice"),
+            OriginalQuantity = NumberValue(r, "origQty"),
             ExecutedQuantity = NumberValue(r, "executedQty"),
             CumulativeQuoteQuantity = NumberValue(r, "cumQuote")
         };
@@ -485,8 +486,8 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
     }
 
     private static bool IsTimestampOutsideReceiveWindow(BinanceApiException exception)
-        => exception.ResponseBody.Contains("\"code\":-1021", StringComparison.Ordinal);
+        => exception.HasErrorCode(-1021);
 
     private static bool IsNoNeedToChangePositionSide(BinanceApiException exception)
-        => exception.ResponseBody.Contains("\"code\":-4059", StringComparison.Ordinal);
+        => exception.HasErrorCode(-4059);
 }

@@ -1,17 +1,16 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using TradingSystem.Dashboard.Api.Validation;
-using TradingSystem.Dashboard.Application.Contracts;
-using TradingSystem.Dashboard.Contracts.Models.Bots;
+using TradingSystem.Persistence.PostgreSql.Dashboard;
+using TradingSystem.Dashboard.Application.Models.Bots;
 
 namespace TradingSystem.Dashboard.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/bots")]
 public sealed class BotsController(
-    IBotConfigurationStore configStore,
-    IBotCommandStore commandStore)
+    PostgresDashboardBots bots)
     : DashboardControllerBase
 {
     [HttpGet]
@@ -19,7 +18,7 @@ public sealed class BotsController(
     [EnableRateLimiting("read")]
     public async Task<IActionResult> GetAllAsync(CancellationToken ct)
     {
-        var result = await configStore.GetAllAsync(ct);
+        var result = await bots.GetAllAsync(ct);
 
         return Ok(result);
     }
@@ -31,7 +30,7 @@ public sealed class BotsController(
     {
         RequestValidation.ValidateBotName(botName);
 
-        var result = await configStore.GetAsync(botName, ct);
+        var result = await bots.GetAsync(botName, ct);
 
         return Ok(result);
     }
@@ -44,7 +43,7 @@ public sealed class BotsController(
         RequestValidation.ValidateBotName(botName);
         RequestValidation.Validate(request);
 
-        var result = await commandStore.EnqueueAsync(botName, request, DashboardUserName, ct);
+        var result = await bots.EnqueueAsync(botName, request, DashboardUserName, ct);
 
         return Accepted(value: result);
     }

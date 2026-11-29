@@ -1,5 +1,4 @@
 using Microsoft.Extensions.Logging;
-using System.Text.Json;
 using TradingSystem.Binance.Exceptions;
 using TradingSystem.Binance.Orders.Contracts;
 using TradingSystem.Binance.Orders.Models;
@@ -41,7 +40,7 @@ public sealed class SafeBinanceOrderService(
             // Look it up first so retries cannot send a second close after a fill.
             order = await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
         }
-        catch (BinanceApiException ex) when (HasErrorCode(ex, -2013))
+        catch (BinanceApiException ex) when (ex.HasErrorCode(-2013))
         {
             order = await SafePlaceMarketOrderAsync(symbol, side, positionSide, quantity, clientOrderId, ct);
         }
@@ -52,110 +51,73 @@ public sealed class SafeBinanceOrderService(
         return filled;
     }
 
-    private static bool HasErrorCode(BinanceApiException exception, int expected)
-    {
-        try
-        {
-            using var payload = JsonDocument.Parse(exception.ResponseBody);
-            return payload.RootElement.ValueKind == JsonValueKind.Object &&
-                payload.RootElement.TryGetProperty("code", out var code) &&
-                code.ValueKind == JsonValueKind.Number && code.TryGetInt32(out var actual) && actual == expected;
-        }
-        catch (JsonException)
-        {
-            return false;
-        }
-    }
-
     public async Task<BinanceOrderResult> WaitForFillAsync(string symbol, BinanceOrderResult submittedOrder, string clientOrderId, CancellationToken ct)
     {
-        var deadline = DateTime.UtcNow.Add(FillWaitTimeout);
+        using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        budget.CancelAfter(FillWaitTimeout);
+        var lookupToken = budget.Token;
+        var orderId = submittedOrder.OrderId;
         Exception? lastLookupException = null;
-
-        while (DateTime.UtcNow < deadline)
+        try
         {
-            ct.ThrowIfCancellationRequested();
-
-            if (IsFilled(submittedOrder))
+            while (true)
             {
-                var resolved = await ResolveFilledOrderDetailsAsync(symbol, submittedOrder, clientOrderId, ct);
-                if (resolved is not null)
-                    return resolved;
-            }
-            else
-            {
-                ThrowIfTerminal(submittedOrder);
-            }
-
-            try
-            {
-                submittedOrder = !string.IsNullOrWhiteSpace(submittedOrder.OrderId)
-                    ? await ordersClient.GetOrderAsync(symbol, submittedOrder.OrderId, ct)
-                    : await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
-
-                lastLookupException = null;
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (Exception ex)
-            {
-                lastLookupException = ex;
-
-                logger.LogWarning(ex, "Order status lookup failed. Falling back to client order id. Symbol = {Symbol}, ClientOrderId = {ClientOrderId}", symbol, clientOrderId);
+                lookupToken.ThrowIfCancellationRequested();
+                EnsureOrderIdentity(submittedOrder, symbol, clientOrderId);
+                if (submittedOrder.OrderId != orderId)
+                    throw new InvalidOperationException($"Binance returned conflicting order IDs for '{clientOrderId}'.");
+                if (IsFilled(submittedOrder))
+                {
+                    var resolved = await ResolveFilledOrderDetailsAsync(symbol, submittedOrder, clientOrderId, lookupToken);
+                    if (resolved is not null)
+                        return resolved;
+                }
+                else
+                {
+                    ThrowIfTerminal(submittedOrder);
+                }
 
                 try
                 {
-                    submittedOrder = await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
+                    submittedOrder = await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, lookupToken);
                     lastLookupException = null;
                 }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                catch (Exception ex) when (!lookupToken.IsCancellationRequested)
                 {
-                    throw;
+                    lastLookupException = ex;
                 }
-                catch (Exception recoveryEx)
-                {
-                    lastLookupException = recoveryEx;
-                }
+
+                await Task.Delay(250, lookupToken);
             }
-
-            await Task.Delay(250, ct);
         }
-
-        try
+        catch (OperationCanceledException) when (budget.IsCancellationRequested && !ct.IsCancellationRequested)
         {
-            var recovered = await ordersClient.GetOrderByClientOrderIdAsync(symbol, clientOrderId, ct);
-
-            if (IsFilled(recovered))
-            {
-                var resolved = await ResolveFilledOrderDetailsAsync(symbol, recovered, clientOrderId, ct);
-                if (resolved is not null)
-                    return resolved;
-
-                throw new TimeoutException($"Binance order '{clientOrderId}' is FILLED but authoritative fill economics could not be resolved.");
-            }
-
-            ThrowIfTerminal(recovered);
-
-            throw new TimeoutException($"Order '{clientOrderId}' was found on Binance but was not filled within {FillWaitTimeout.TotalSeconds:0} seconds. Status = {recovered.Status}.");
+            throw new TimeoutException(
+                $"Binance order '{clientOrderId}' was not confirmed within {FillWaitTimeout.TotalSeconds:0} seconds. Last status = {submittedOrder.Status}, executed quantity = {submittedOrder.ExecutedQuantity}.",
+                lastLookupException);
         }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            throw;
-        }
-        catch (TimeoutException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            throw new TimeoutException($"Could not resolve final Binance state for client order '{clientOrderId}'.", lastLookupException ?? ex);
-        }
+    }
+
+    private static void EnsureOrderIdentity(BinanceOrderResult order, string symbol, string clientOrderId)
+    {
+        if (!string.Equals(order.Symbol, symbol.Trim(), StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(order.ClientOrderId, clientOrderId, StringComparison.Ordinal) ||
+            string.IsNullOrWhiteSpace(order.OrderId))
+            throw new InvalidOperationException($"Binance returned a different or unidentified order for '{clientOrderId}'.");
     }
 
     public async Task<bool> SafeCancelAlgoAsync(string symbol, string? algoOrderId, string? clientAlgoId, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(algoOrderId) && !string.IsNullOrWhiteSpace(clientAlgoId))
+        {
+            var openOrders = await ordersClient.GetOpenAlgoOrdersAsync(symbol, ct);
+            var matching = openOrders.SingleOrDefault(o => o.ClientAlgoId == clientAlgoId);
+            if (matching is null)
+                return true;
+
+            algoOrderId = matching.AlgoOrderId;
+        }
+
         if (!string.IsNullOrWhiteSpace(algoOrderId))
         {
             try
@@ -212,6 +174,10 @@ public sealed class SafeBinanceOrderService(
             refreshed = order;
         }
 
+        EnsureOrderIdentity(refreshed, symbol, clientOrderId);
+        if (refreshed.OrderId != order.OrderId)
+            throw new InvalidOperationException($"Binance returned conflicting order IDs for '{clientOrderId}'.");
+
         if (IsFilled(refreshed) && HasUsableFillEconomics(refreshed))
             return refreshed;
 
@@ -221,17 +187,25 @@ public sealed class SafeBinanceOrderService(
         try
         {
             var fills = await ordersClient.GetTradeFillsForOrderAsync(symbol, order.OrderId, ct);
+            if (fills.Any(fill => fill.OrderId != order.OrderId ||
+                !string.Equals(fill.Symbol, symbol.Trim(), StringComparison.OrdinalIgnoreCase) || fill.Quantity <= 0))
+                return null;
             var executedQuantity = fills.Sum(x => x.Quantity);
             var quoteQuantity = fills.Sum(x => x.QuoteQuantity > 0 ? x.QuoteQuantity : x.Price * x.Quantity);
 
-            if (executedQuantity <= 0 || quoteQuantity <= 0)
+            var reportedQuantity = refreshed.ExecutedQuantity is > 0 ? refreshed.ExecutedQuantity : order.ExecutedQuantity;
+            var originalQuantity = order.OriginalQuantity is > 0 ? order.OriginalQuantity : refreshed.OriginalQuantity;
+            var expectedQuantity = reportedQuantity is > 0 ? reportedQuantity : originalQuantity;
+            if (executedQuantity <= 0 || quoteQuantity <= 0 ||
+                expectedQuantity != executedQuantity ||
+                (originalQuantity is > 0 && originalQuantity != executedQuantity))
                 return null;
 
             var averagePrice = quoteQuantity / executedQuantity;
 
             logger.LogInformation("Recovered authoritative Binance fill economics from user trades. Symbol = {Symbol}, OrderId = {OrderId}, ClientOrderId = {ClientOrderId}, AveragePrice = {AveragePrice}, ExecutedQuantity = {ExecutedQuantity}", symbol, order.OrderId, clientOrderId, averagePrice, executedQuantity);
 
-            return refreshed with
+            return order with
             {
                 AveragePrice = averagePrice,
                 ExecutedQuantity = executedQuantity,
@@ -267,6 +241,7 @@ public sealed class SafeBinanceOrderService(
 
                 logger.LogInformation("Recovered Binance order after uncertain submit outcome. Symbol = {Symbol}, ClientOrderId = {ClientOrderId}, OrderId = {OrderId}, Status = {Status}", symbol, clientOrderId, recovered.OrderId, recovered.Status);
 
+                EnsureOrderIdentity(recovered, symbol, clientOrderId);
                 return recovered;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -288,11 +263,13 @@ public sealed class SafeBinanceOrderService(
         => order.Status?.Equals("FILLED", StringComparison.OrdinalIgnoreCase) == true;
 
     private static bool HasUsableFillEconomics(BinanceOrderResult order)
-        => order.ExecutedQuantity is > 0 && (order.AveragePrice is > 0 || order.CumulativeQuoteQuantity is > 0);
+        => order.ExecutedQuantity is > 0
+           && (order.OriginalQuantity is not > 0 || order.ExecutedQuantity == order.OriginalQuantity)
+           && (order.AveragePrice is > 0 || order.CumulativeQuoteQuantity is > 0);
 
     private static void ThrowIfTerminal(BinanceOrderResult order)
     {
-        if (order.Status is "CANCELED" or "EXPIRED" or "REJECTED")
-            throw new InvalidOperationException($"Order '{order.ClientOrderId}' is terminal: {order.Status}.");
+        if (order.Status is "CANCELED" or "EXPIRED" or "EXPIRED_IN_MATCH" or "REJECTED")
+            throw new InvalidOperationException($"Order '{order.ClientOrderId}' is terminal: {order.Status}. Executed quantity = {order.ExecutedQuantity}.");
     }
 }

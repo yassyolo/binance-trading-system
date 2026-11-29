@@ -1,5 +1,5 @@
-﻿using TradingSystem.Dashboard.Contracts.Models.Backtesting;
-using TradingSystem.Dashboard.Contracts.Models.Jobs;
+using TradingSystem.Dashboard.Application.Models.Backtesting;
+using TradingSystem.Dashboard.Application.Models.Jobs;
 
 namespace TradingSystem.Dashboard.Application.Contracts;
 

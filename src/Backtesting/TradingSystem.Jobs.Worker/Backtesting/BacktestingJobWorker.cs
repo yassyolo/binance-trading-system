@@ -1,6 +1,6 @@
 using Microsoft.Extensions.Options;
 using System.Text.Json;
-using TradingSystem.Dashboard.Contracts.Models.Backtesting;
+using TradingSystem.Dashboard.Application.Models.Backtesting;
 using TradingSystem.JobOrchestration.Contracts;
 using TradingSystem.JobOrchestration.Models;
 using TradingSystem.Jobs.Worker.Configuration;

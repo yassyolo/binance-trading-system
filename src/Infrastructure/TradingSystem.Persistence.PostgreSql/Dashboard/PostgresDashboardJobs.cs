@@ -3,8 +3,8 @@ using TradingSystem.Dashboard.Application.Contracts;
 using TradingSystem.Persistence.PostgreSql.Connections;
 using System.Text.Json;
 using TradingSystem.Dashboard.Application.Models;
-using TradingSystem.Dashboard.Contracts.Models.Backtesting;
-using TradingSystem.Dashboard.Contracts.Models.Jobs;
+using TradingSystem.Dashboard.Application.Models.Backtesting;
+using TradingSystem.Dashboard.Application.Models.Jobs;
 
 namespace TradingSystem.Persistence.PostgreSql.Dashboard;
 

@@ -8,6 +8,7 @@ import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton'
 import { MetricCard } from '@/components/ui/MetricCard'
 import { PageSection } from '@/components/ui/PageSection'
 import { StatusBadge } from '@/components/ui/StatusBadge'
+import { PrometheusMetrics } from '@/features/operations/PrometheusMetrics'
 import { HealthCards } from '@/features/operations/HealthCards'
 import { healthTone, relativeTime, utcDate } from '@/features/operations/operations-formatters'
 import { useComponentHealth } from '@/features/operations/operations.queries'
@@ -166,7 +167,7 @@ export function HealthPage() {
         </PageSection>
 
         {query.data && query.data.length > 0 && (
-          <PageSection title="Component details">
+          <PageSection title="Component details" description="Each row shows the latest stored heartbeat and status for a service. Timestamps are in UTC.">
             <DataTable
               columns={columns}
               rows={query.data}
@@ -174,6 +175,7 @@ export function HealthPage() {
             />
           </PageSection>
         )}
+        <PrometheusMetrics />
       </main>
     </>
   )

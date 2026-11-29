@@ -64,7 +64,9 @@ builder.Services.AddHostedService<ReconciliationWorker>();
 
 builder.Services.AddOptions<TelegramOptions>().Bind(builder.Configuration.GetSection(TelegramOptions.SectionName)).ValidateOnStart();
 builder.Services.AddSingleton<IValidateOptions<TelegramOptions>, TelegramOptionsValidator>();
-builder.Services.AddHttpClient<TelegramNotificationService>();
+builder.Services.AddHttpClient<TelegramNotificationService>(client => client.Timeout = TimeSpan.FromSeconds(3))
+    .RemoveAllLoggers();
+builder.Services.AddSingleton<TelegramOperationalAlerts>();
 builder.Services.AddSingleton<TelegramTradingEngineNotifier>();
 builder.Services.AddSingleton<ITradingEngineNotifier, TradingEngineHistoryNotifier>();
 

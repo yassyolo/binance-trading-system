@@ -1,13 +1,12 @@
 using Dapper;
-using TradingSystem.Dashboard.Application.Contracts;
 using TradingSystem.Persistence.PostgreSql.Connections;
 using System.Text.Json;
 using TradingSystem.Dashboard.Application.Models;
-using TradingSystem.Dashboard.Contracts.Models.Bots;
+using TradingSystem.Dashboard.Application.Models.Bots;
 
 namespace TradingSystem.Persistence.PostgreSql.Dashboard;
 
-public sealed class PostgresDashboardBots(ITradingDbConnectionFactory factory) : IBotConfigurationStore, IBotCommandStore
+public sealed class PostgresDashboardBots(ITradingDbConnectionFactory factory)
 {
     public async Task<IReadOnlyCollection<BotConfigurationDto>> GetAllAsync(CancellationToken ct)
         => await QueryConfigurationsAsync(null, ct);

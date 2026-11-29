@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Options;
@@ -105,8 +105,6 @@ public static class DependencyInjection
         services.AddSingleton<PostgresDashboardStore>();
         services.AddSingleton<IDashboardQueryStore>(provider => provider.GetRequiredService<PostgresDashboardStore>());
         services.AddSingleton<PostgresDashboardBots>();
-        services.AddSingleton<IBotConfigurationStore>(provider => provider.GetRequiredService<PostgresDashboardBots>());
-        services.AddSingleton<IBotCommandStore>(provider => provider.GetRequiredService<PostgresDashboardBots>());
         services.AddSingleton<IDashboardJobStore, PostgresDashboardJobs>();
         services.AddSingleton<IAlertCommandStore, PostgresDashboardAlerts>();
     }

@@ -9,6 +9,13 @@ builder.Services.AddDashboardApi(builder.Configuration, builder.Environment);
 
 builder.WebHost.ConfigureKestrel(opts => opts.Limits.MaxRequestBodySize = 1_048_576);
 
+builder.Services.AddHttpClient<TradingSystem.Dashboard.Api.Monitoring.PrometheusMetricsClient>(client =>
+{
+    var address = builder.Configuration["Monitoring:PrometheusUrl"] ?? "http://localhost:9090";
+    client.BaseAddress = new Uri(address.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
+
 var app = builder.Build();
 
 app.UseForwardedHeaders();

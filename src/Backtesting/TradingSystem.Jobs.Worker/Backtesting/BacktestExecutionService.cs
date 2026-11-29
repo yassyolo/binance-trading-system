@@ -11,7 +11,7 @@ using TradingSystem.Backtesting.Bots.Bot8016;
 using TradingSystem.Backtesting.Bots.Bot8016.Models;
 using TradingSystem.Backtesting.Bots.Configuration;
 using TradingSystem.Backtesting.Bots.Models;
-using TradingSystem.Dashboard.Contracts.Models.Backtesting;
+using TradingSystem.Dashboard.Application.Models.Backtesting;
 using TradingSystem.Domain.MarketData;
 using TradingSystem.JobOrchestration.Contracts;
 

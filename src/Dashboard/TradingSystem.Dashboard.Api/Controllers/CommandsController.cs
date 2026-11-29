@@ -1,15 +1,15 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using TradingSystem.Dashboard.Api.Validation;
-using TradingSystem.Dashboard.Application.Contracts;
+using TradingSystem.Persistence.PostgreSql.Dashboard;
 
 namespace TradingSystem.Dashboard.Api.Controllers;
 
 [ApiController]
 [Route("api/v1/commands")]
 public sealed class CommandsController(
-    IBotCommandStore commandStore)
+    PostgresDashboardBots bots)
     : DashboardControllerBase
 {
     [HttpGet]
@@ -20,7 +20,7 @@ public sealed class CommandsController(
         if (botName is not null)
             RequestValidation.ValidateBotName(botName);
 
-        var result = await commandStore.GetAsync(botName, RequestValidation.PageSize(take), ct);
+        var result = await bots.GetAsync(botName, RequestValidation.PageSize(take), ct);
 
         return Ok(result);
     }

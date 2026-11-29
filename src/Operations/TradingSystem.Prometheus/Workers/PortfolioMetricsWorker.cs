@@ -1,4 +1,4 @@
-﻿using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TradingSystem.PortfolioManagement.Provider;
@@ -32,6 +32,8 @@ public sealed class PortfolioMetricsWorker(
                 var snapshot = await portfolioProvider.GetSnapshotAsync(stoppingToken);
                 
                 metrics.PortfolioEquity.Set((double)snapshot.Equity);
+                metrics.PortfolioAvailableMargin.Set((double)snapshot.AvailableMargin);
+                metrics.PortfolioOpenOrderMargin.Set((double)snapshot.OpenOrderInitialMargin);
                 metrics.PortfolioUnrealizedPnl.Set((double)snapshot.UnrealizedPnl);
                 metrics.PortfolioDailyRealizedPnl.Set((double)snapshot.RealizedPnlToday);
                 metrics.PortfolioDrawdownPercent.Set((double)snapshot.DailyDrawdownPercent);
@@ -59,6 +61,10 @@ public sealed class PortfolioMetricsWorker(
                     metrics.NetNotionalBySymbol.WithLabels(symbol.Symbol).Set((double)symbol.NetNotional);
                     _knownSymbols.Add(symbol.Symbol);
                 }
+
+                metrics.PortfolioSnapshotTimestamp.Set(snapshot.AccountObservedAtUtc == default
+                    ? 0
+                    : new DateTimeOffset(snapshot.AccountObservedAtUtc).ToUnixTimeSeconds());
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {

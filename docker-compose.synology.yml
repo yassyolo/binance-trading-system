@@ -1,4 +1,4 @@
-﻿x-worker-common: &worker-common
+x-worker-common: &worker-common
   restart: unless-stopped
   init: true
   networks:
@@ -145,6 +145,19 @@ services:
       postgres:
         condition: service_healthy
 
+  prometheus:
+    image: prom/prometheus:v3.13.5
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - trading-net
+
   dashboard-api:
     restart: unless-stopped
     init: true
@@ -165,6 +178,7 @@ services:
       Cors__Origins__0: ${DASHBOARD_ORIGIN}
       ServiceHeartbeat__Environment: ${SERVICE_ENVIRONMENT:-Demo}
       Deployment__UseHttpsRedirection: "false"
+      Monitoring__PrometheusUrl: http://prometheus:9090
     depends_on:
       postgres:
         condition: service_healthy
@@ -220,5 +234,6 @@ networks:
     driver: bridge
 
 volumes:
+  prometheus-data:
   postgres-data:
   redis-data:

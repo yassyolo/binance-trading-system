@@ -1,15 +1,15 @@
 using Dapper;
 using TradingSystem.Dashboard.Application.Contracts;
 using TradingSystem.Dashboard.Application.Models;
-using TradingSystem.Dashboard.Contracts.Models.Alerts;
-using TradingSystem.Dashboard.Contracts.Models.Analytics;
-using TradingSystem.Dashboard.Contracts.Models.Audit;
-using TradingSystem.Dashboard.Contracts.Models.Backtesting;
-using TradingSystem.Dashboard.Contracts.Models.Bots;
-using TradingSystem.Dashboard.Contracts.Models.Health;
-using TradingSystem.Dashboard.Contracts.Models.Positions;
-using TradingSystem.Dashboard.Contracts.Models.Signals;
-using TradingSystem.Dashboard.Contracts.Models.Trades;
+using TradingSystem.Dashboard.Application.Models.Alerts;
+using TradingSystem.Dashboard.Application.Models.Analytics;
+using TradingSystem.Dashboard.Application.Models.Audit;
+using TradingSystem.Dashboard.Application.Models.Backtesting;
+using TradingSystem.Dashboard.Application.Models.Bots;
+using TradingSystem.Dashboard.Application.Models.Health;
+using TradingSystem.Dashboard.Application.Models.Positions;
+using TradingSystem.Dashboard.Application.Models.Signals;
+using TradingSystem.Dashboard.Application.Models.Trades;
 using TradingSystem.Persistence.PostgreSql.Connections;
 namespace TradingSystem.Persistence.PostgreSql.Dashboard;
 

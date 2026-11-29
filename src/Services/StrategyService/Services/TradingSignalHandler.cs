@@ -8,6 +8,7 @@ using TradingSystem.Domain.Signals;
 using TradingSystem.Observability.Environment;
 using TradingSystem.Observability.History.Models;
 using TradingSystem.Observability.Pipeline;
+using TradingSystem.Prometheus.PrometheusMetrics;
 
 namespace StrategyService.Services;
 
@@ -19,6 +20,7 @@ public sealed class TradingSignalHandler(
     IBotRuntimeConfigurationProvider configurations,
     ITradingSignalContextAccessor signalContext,
     TelegramTradingEngineNotifier telegramNotifier,
+    TradingMetrics metrics,
     ILogger<TradingSignalHandler> logger)
     : ITradingSignalHandler
 {
@@ -59,6 +61,8 @@ public sealed class TradingSignalHandler(
         }
 
         var finalDecision = ResolveFinalDecision(result);
+        if (finalDecision == "Block" && result.Reason?.StartsWith("RISK_BLOCKED [", StringComparison.Ordinal) == true)
+            metrics.RiskBlocks.Inc();
         
         await TryRecordDecisionAsync(
             signal, 

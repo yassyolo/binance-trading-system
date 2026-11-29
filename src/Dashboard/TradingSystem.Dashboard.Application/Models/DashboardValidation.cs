@@ -1,6 +1,6 @@
-using TradingSystem.Dashboard.Contracts.Models.Backtesting;
-using TradingSystem.Dashboard.Contracts.Models.Bots;
-using TradingSystem.Dashboard.Contracts.Models.Enums;
+using TradingSystem.Dashboard.Application.Models.Backtesting;
+using TradingSystem.Dashboard.Application.Models.Bots;
+using TradingSystem.Dashboard.Application.Models.Enums;
 
 namespace TradingSystem.Dashboard.Application.Models;
 
