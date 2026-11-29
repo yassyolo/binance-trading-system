@@ -94,8 +94,11 @@ public sealed class BacktestExecutionService(
         var compression = string.Equals(bot8012Options?.EntryMode, Bot8012BacktestOptions.CompressionMode, StringComparison.OrdinalIgnoreCase);
         var narrowRange = string.Equals(bot8013Options?.EntryMode, Bot8013BacktestOptions.NarrowRangeMode, StringComparison.OrdinalIgnoreCase);
         var bollingerAdx = string.Equals(bot8014Options?.EntryMode, Bot8014BacktestOptions.BollingerAdxMode, StringComparison.OrdinalIgnoreCase);
+        var legacyBot11 = botName == "BOT8011" && parameters.Any(pair =>
+            pair.Key.Equals("EntryMode", StringComparison.OrdinalIgnoreCase)
+            && pair.Value.Equals("Stop3", StringComparison.OrdinalIgnoreCase));
         IReadOnlyList<HistoricalBotSignal> signals = [];
-        if (botName is not ("BOT8015" or "BOT8016") && !compression && !narrowRange && !bollingerAdx)
+        if (legacyBot11 || (botName is not ("BOT8011" or "BOT8015" or "BOT8016") && !compression && !narrowRange && !bollingerAdx))
         {
             signals = await historicalSignalStore.LoadAsync(botName, symbol, fromUtc, toUtc, ct);
             if (signals.Count == 0)
@@ -104,7 +107,7 @@ public sealed class BacktestExecutionService(
 
         return botName switch
         {
-            "BOT8011" => await SaveAsync(
+            "BOT8011" when legacyBot11 => await SaveAsync(
                 await Get<Bot8011BacktestEngine>().RunAsync(
                     request.InitialBalance,
                     ApplyOptions(
@@ -119,6 +122,17 @@ public sealed class BacktestExecutionService(
                 "1.0.0",
                 interval,
                 ct),
+
+            "BOT8011" => await SaveAsync(
+                Bot8011ObvBacktest.Run(candles, ApplyOptions(new FourHourBracketBacktestOptions
+                {
+                    Symbol = symbol,
+                    InitialBalance = request.InitialBalance,
+                    EntryFeeRate = request.CommissionPercent / 100m,
+                    ExitFeeRate = request.CommissionPercent / 100m,
+                    SlippageBasisPoints = request.SlippagePercent * 100m
+                }, parameters), ct),
+                TradingSystem.Strategies.Reversion.Bot8011ObvTrend.Version, interval, ct),
 
             "BOT8012" => await SaveAsync(
                 Get<Bot8012BacktestEngine>().Run(

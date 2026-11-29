@@ -1,21 +1,15 @@
-using Microsoft.Extensions.Options;
-using StrategyService.Bots.Bot8011.Configuration;
-
 using StrategyService.Bots.Common.Trailing;
 using TradingSystem.Application.Risk.Models;
 using TradingSystem.Application.Strategies.Contracts;
 using TradingSystem.Application.Time;
 using TradingSystem.Binance.Exchange;
 using TradingSystem.Binance.Orders.Contracts;
-using TradingSystem.Domain.Enums;
 using TradingSystem.RiskManagement.Contracts;
 using TradingSystem.RiskManagement.Models;
 
 namespace StrategyService.Reliability;
 
 public sealed class BotEntryStopRiskSource(
-    IOptions<Bot8011Options> bot11,
-
     IEnumerable<ITradingStrategy> strategies,
     BinanceExchangeInfoService exchangeInfo,
     IBinanceFuturesOrderClient orders,
@@ -24,13 +18,7 @@ public sealed class BotEntryStopRiskSource(
     public async Task<EntryStopRisk?> GetAsync(RiskEvaluationContext context, CancellationToken ct)
     {
         var signal = context.Signal;
-        var plan = signal.BotName.ToUpperInvariant() switch
-        {
-            "BOT8011" => new EntryStopRisk(bot11.Value.InitialStopLossDistance, bot11.Value.Quantity),
-
-
-            _ => await GetTrailingPlanAsync(context, ct)
-        };
+        var plan = await GetTrailingPlanAsync(context, ct);
 
         if (plan is null || plan.StopDistance <= 0)
             return null;
