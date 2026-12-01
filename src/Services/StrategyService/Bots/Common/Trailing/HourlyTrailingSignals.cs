@@ -17,6 +17,8 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
     private MarketCandle[] _history = [];
     private MarketCandle? _lastClosed;
     private TrailingEntry? _entry;
+    protected IHistoricalCandleSource CandleSource { get; } = candles;
+    protected IClock Clock { get; } = clock;
 
     public abstract string BotName { get; }
     public abstract string Symbol { get; }
@@ -65,7 +67,8 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
             : StrategyDecision.Block(side, "Trailing-stop entry requires an internal Demo signal and a flat bot."));
     }
 
-    public async Task<decimal?> GetTrailingCloseAsync(PositionSide side, DateTime openedAt, CancellationToken ct)
+    public virtual async Task<decimal?> GetTrailingCloseAsync(
+        PositionSide side, DateTime openedAt, decimal entryPrice, decimal stopDistance, CancellationToken ct)
     {
         var (closed, _) = await ReadHourAsync(ct);
         if (closed is null)
@@ -87,12 +90,12 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
         await _gate.WaitAsync(ct);
         try
         {
-            var now = clock.UtcNow;
+            var now = Clock.UtcNow;
             var end = now.Date.AddHours(now.Hour / CandleHours * CandleHours);
             if (_lastClosed?.OpenTimeUtc.AddHours(CandleHours) == end)
                 return (_lastClosed, _entry);
 
-            var history = (await candles.LoadLatestAsync(Symbol, CandleInterval, 500, ct))
+            var history = (await CandleSource.LoadLatestAsync(Symbol, CandleInterval, 500, ct))
                 .Where(candle => candle.IsClosed && candle.CloseTimeUtc < now)
                 .OrderBy(candle => candle.OpenTimeUtc)
                 .ToArray();
@@ -113,4 +116,6 @@ public abstract class HourlyTrailingSignals(IHistoricalCandleSource candles, ICl
     }
 }
 
-public sealed record TrailingEntry(DateTime End, PositionSide Side, decimal StopDistance);
+public sealed record TrailingEntry(
+    DateTime End, PositionSide Side, decimal StopDistance,
+    decimal? BreakoutPrice = null, decimal? MaximumBreakoutExtension = null, decimal? MaximumSpreadBasisPoints = null);

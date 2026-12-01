@@ -32,5 +32,13 @@ public sealed class Bot8013Options : IBinanceTradingConfiguration, ITpOnlyGridBo
     
     public bool EnableNarrowRangeDemo { get; set; }
 
+    public bool EnableNarrowRangeProduction { get; set; }
+
+    public decimal NarrowRangeProductionRiskUsdc { get; set; } = 0.50m;
+
+    public int NarrowRangeProductionFrameHours { get; set; } = 1;
+
+    public decimal NarrowRangeProductionStopAtrMultiple { get; set; } = 1.5m;
+
     public bool EnableHealing { get; set; } = true;
 }

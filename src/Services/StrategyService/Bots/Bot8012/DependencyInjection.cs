@@ -19,7 +19,11 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddBot8012(this IServiceCollection services, IConfiguration config)
     {
-        services.AddOptions<Bot8012Options>().Bind(config.GetSection(Bot8012Options.SectionName)).ValidateOnStart();   
+        services.AddOptions<Bot8012Options>().Bind(config.GetSection(Bot8012Options.SectionName))
+            .Validate(options => !options.EnableCompressionProduction ||
+                (config.GetValue<bool>("CentralRisk:Enabled") && config.GetValue<bool>("Portfolio:Enabled")),
+                "BOT8012 Production compression requires central risk management and portfolio tracking.")
+            .ValidateOnStart();
         services.AddSingleton<IValidateOptions<Bot8012Options>, Bot8012OptionsValidator>();
        
         services.AddSingleton<IBinanceTradingConfiguration>(sp => sp.GetRequiredService<IOptions<Bot8012Options>>().Value);
@@ -32,7 +36,8 @@ public static class DependencyInjection
         services.AddSingleton<IBotActivePositionProvider, Bot8012ActivePositionProvider>();
         services.AddSingleton<IBotHealingService, Bot8012HealingService>();
 
-        if (config.GetValue<bool>($"{Bot8012Options.SectionName}:EnableCompressionDemo"))
+        if (config.GetValue<bool>($"{Bot8012Options.SectionName}:EnableCompressionDemo") ||
+            config.GetValue<bool>($"{Bot8012Options.SectionName}:EnableCompressionProduction"))
         {
             services.AddDemoTrailingBot<Bot8012CompressionSignals, Bot8012TradeExecutor, Bot8012OrderEventHandler>("BOT8012");
         }

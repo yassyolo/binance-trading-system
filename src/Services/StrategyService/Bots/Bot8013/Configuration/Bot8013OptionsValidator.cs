@@ -32,6 +32,15 @@ public sealed class Bot8013OptionsValidator : IValidateOptions<Bot8013Options>
         
         if(options.CooldownSeconds < 0)
             e.Add("CooldownSeconds cannot be negative.");
+
+        if (options.NarrowRangeProductionRiskUsdc <= 0m)
+            e.Add("NarrowRangeProductionRiskUsdc must be positive.");
+
+        if (options.NarrowRangeProductionFrameHours is not (1 or 2 or 4))
+            e.Add("NarrowRangeProductionFrameHours must be 1, 2 or 4.");
+
+        if (options.NarrowRangeProductionStopAtrMultiple <= 0m)
+            e.Add("NarrowRangeProductionStopAtrMultiple must be positive.");
         
         return e.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(e);
     }

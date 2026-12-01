@@ -101,20 +101,42 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
 
         var requestedQuantity = signals.RewardMultiple.HasValue ? Math.Min(configuration.Quantity, Bot8015RsiReversion.MaximumQuantity) : configuration.Quantity;
         decimal? markPrice = null;
-        if (signals.InitialRiskBudget is { } budget)
+        var initialRiskBudget = signals.InitialRiskBudget;
+        if (environment == "Production" || initialRiskBudget.HasValue)
         {
             markPrice = await orders.GetMarkPriceAsync(symbol, ct);
             if (markPrice <= 0 || filters.MinNotional <= 0)
                 return TradeExecutionResult.Failure("Could not verify the mark price or minimum order value.");
+        }
 
+        if (initialRiskBudget is { } budget && markPrice is { } sizingPrice)
+        {
             requestedQuantity = signals.RewardMultiple.HasValue
-                ? Math.Min(requestedQuantity, budget / (entry.StopDistance + filters.TickSize + markPrice.Value * Bot8015RsiReversion.CostRate))
-                : InitialStopRisk.LimitQuantity(requestedQuantity, budget, entry.StopDistance, filters.TickSize, markPrice.Value);
+                ? Math.Min(requestedQuantity, budget / (entry.StopDistance + filters.TickSize + sizingPrice * Bot8015RsiReversion.CostRate))
+                : InitialStopRisk.LimitQuantity(requestedQuantity, budget, entry.StopDistance, filters.TickSize, sizingPrice);
         }
 
         var quantity = await exchangeInfo.RoundQuantityAsync(signals.Symbol, requestedQuantity, ct);
         if (quantity <= 0 || (markPrice is { } mark && mark * quantity < filters.MinNotional))
-            return TradeExecutionResult.Failure("Order is below the exchange minimum after applying the risk budget.");
+            return TradeExecutionResult.Failure("Order quantity or notional is below the exchange minimum.");
+
+        if (entry.MaximumBreakoutExtension.HasValue || entry.MaximumSpreadBasisPoints.HasValue)
+        {
+            var (bid, ask) = await orders.GetBestBidAskAsync(symbol, ct);
+            if (bid <= 0m || ask < bid)
+                return TradeExecutionResult.Failure("No valid bid and ask for the entry checks.");
+
+            var spreadBasisPoints = (ask - bid) / ((ask + bid) / 2m) * 10_000m;
+            if (entry.MaximumSpreadBasisPoints is { } spread && spreadBasisPoints > spread)
+                return TradeExecutionResult.Failure("The entry spread exceeds the configured limit.");
+
+            if (entry.MaximumBreakoutExtension is { } extension && entry.BreakoutPrice is { } breakout
+                && (side == PositionSide.Long ? ask - breakout : breakout - bid) > extension)
+                return TradeExecutionResult.Failure("The executable price has moved too far beyond the breakout level.");
+
+            if (clock.UtcNow - entry.End > TimeSpan.FromMinutes(1))
+                return TradeExecutionResult.Failure("The entry signal expired during quote verification.");
+        }
 
         var id = BinanceClientOrderId.NewShortId();
         var parentId = BinanceClientOrderId.Create(BotName, "P", id);
@@ -230,7 +252,8 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
             try
             {
                 if (signals.RewardMultiple is null)
-                    trailClose = await signals.GetTrailingCloseAsync(position.Side, position.ParentFilledAtUtc ?? position.CreatedAtUtc, ct);
+                    trailClose = await signals.GetTrailingCloseAsync(position.Side, position.ParentFilledAtUtc ?? position.CreatedAtUtc,
+                        position.EntryPrice.GetValueOrDefault(), position.TrailingDistance.GetValueOrDefault(), ct);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -328,7 +351,7 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
         var size = Math.Abs(exposure.PositionAmount);
         position.RemainingQuantity = size;
         var direction = position.Side == PositionSide.Long ? 1 : -1;
-        var current = stops.Where(s => s.Quantity == size).OrderByDescending(s => direction * s.TriggerPrice).FirstOrDefault();
+        var current = BestProtectiveStop(stops);
         var entry = position.EntryPrice ?? exposure.EntryPrice;
         var distance = position.TrailingDistance.GetValueOrDefault();
         if (entry <= 0 || distance <= 0)
@@ -365,7 +388,7 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
                 }
 
                 stops = await FindStopsAsync(position, ct);
-                current = stops.Where(s => s.Quantity == size).OrderByDescending(s => direction * s.TriggerPrice).FirstOrDefault();
+                current = BestProtectiveStop(stops);
                 if (current is null)
                 {
                     await ClosePositionAsync(position, "STOP_UNAVAILABLE", ct);
@@ -396,6 +419,13 @@ public sealed class DemoTrailingExecutor<TSignals, TLegacyExecutor, TLegacyEvent
         foreach (var stale in stops.Where(stop => stop.AlgoOrderId != current.AlgoOrderId))
             if (!await safeOrders.SafeCancelAlgoAsync(position.Symbol, stale.AlgoOrderId, stale.ClientAlgoId, ct))
                 throw new InvalidOperationException($"Could not cancel superseded trailing-position stop {stale.ClientAlgoId}.");
+
+        BinanceOpenAlgoOrder? BestProtectiveStop(IEnumerable<BinanceOpenAlgoOrder> candidates)
+            => candidates.Where(stop => stop.Quantity == size && stop.TriggerPrice > 0
+                    && stop.Side == BinanceOrderSide.Close(position.Side)
+                    && stop.WorkingType == "MARK_PRICE" && stop.Status == "NEW")
+                .OrderByDescending(stop => direction * stop.TriggerPrice)
+                .FirstOrDefault();
     }
 
     private async Task ClosePositionAsync(BotPosition position, string reason, CancellationToken ct)

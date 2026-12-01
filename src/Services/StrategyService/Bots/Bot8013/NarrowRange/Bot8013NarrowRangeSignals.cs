@@ -18,14 +18,18 @@ public sealed class Bot8013NarrowRangeSignals(
     public override string StrategyVersion => NarrowRangeBreakout.Version;
     public override string SignalSource => NarrowRangeBreakout.Source;
     public override PositionMode Mode => PositionMode.NarrowRange;
-    protected override string EntryReason => "Breakout after a narrow 2h range.";
+    public override bool AllowsProduction => options.Value.EnableNarrowRangeProduction;
+    public override decimal? InitialRiskBudget => AllowsProduction ? options.Value.NarrowRangeProductionRiskUsdc : null;
+    private int FrameHours => AllowsProduction ? options.Value.NarrowRangeProductionFrameHours : 2;
+    protected override string EntryReason => $"Breakout after a narrow {FrameHours}h range.";
 
     protected override TrailingEntry? FindEntry(MarketCandle[] history, DateTime end, CancellationToken ct)
     {
-        if (end.Hour % 2 != 0)
+        if (end.Hour % FrameHours != 0)
             return null;
 
-        var entry = NarrowRangeBreakout.Find(history, ct).LastOrDefault(candidate => candidate.End == end);
+        var stopAtr = AllowsProduction ? options.Value.NarrowRangeProductionStopAtrMultiple : NarrowRangeBreakout.DefaultStopAtrMultiple;
+        var entry = NarrowRangeBreakout.Find(history, ct, FrameHours, stopAtr).LastOrDefault(candidate => candidate.End == end);
         return entry is null ? null : new(entry.End, entry.Side, entry.StopDistance);
     }
 }

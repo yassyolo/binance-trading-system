@@ -18,7 +18,11 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddBot8013(this IServiceCollection services, IConfiguration configuration)
     {
-        services.AddOptions<Bot8013Options>().Bind(configuration.GetSection(Bot8013Options.SectionName)).ValidateOnStart();
+        services.AddOptions<Bot8013Options>().Bind(configuration.GetSection(Bot8013Options.SectionName))
+            .Validate(options => !options.EnableNarrowRangeProduction ||
+                (configuration.GetValue<bool>("CentralRisk:Enabled") && configuration.GetValue<bool>("Portfolio:Enabled")),
+                "BOT8013 Production narrow-range entries require central risk management and portfolio tracking.")
+            .ValidateOnStart();
         services.AddSingleton<IValidateOptions<Bot8013Options>, Bot8013OptionsValidator>();
         services.AddSingleton<IBinanceTradingConfiguration>(sp => sp.GetRequiredService<IOptions<Bot8013Options>>().Value);
         services.AddSingleton(sp => new TpOnlyGridGapPolicy<Bot8013Options>(
@@ -29,7 +33,8 @@ public static class DependencyInjection
 
         services.AddSingleton<IBotActivePositionProvider, Bot8013ActivePositionProvider>();
         services.AddSingleton<IBotHealingService, Bot8013HealingService>();
-        if (configuration.GetValue<bool>($"{Bot8013Options.SectionName}:EnableNarrowRangeDemo"))
+        if (configuration.GetValue<bool>($"{Bot8013Options.SectionName}:EnableNarrowRangeDemo") ||
+            configuration.GetValue<bool>($"{Bot8013Options.SectionName}:EnableNarrowRangeProduction"))
         {
             services.AddDemoTrailingBot<Bot8013NarrowRangeSignals, Bot8013TradeExecutor, Bot8013OrderEventHandler>("BOT8013");
         }

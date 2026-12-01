@@ -10,13 +10,18 @@ public static class NarrowRangeBreakout
     public const string Version = "narrow-range-v1";
     private const int Lookback = 9;
     private const decimal BreakoutBuffer = 0.35m;
-    private const decimal StopAtrMultiple = 3m;
+    public const decimal DefaultStopAtrMultiple = 3m;
 
-    public static IEnumerable<Entry> Find(IEnumerable<MarketCandle> candles, CancellationToken ct)
+    public static IEnumerable<Entry> Find(IEnumerable<MarketCandle> candles, CancellationToken ct,
+        int frameHours = 2, decimal stopAtrMultiple = DefaultStopAtrMultiple)
     {
-        var bars = candles.GroupBy(candle => candle.OpenTimeUtc.Date.AddHours(candle.OpenTimeUtc.Hour / 2 * 2))
-            .Where(group => group.Count() == (group.First().Interval == "1h" ? 2 : 120))
-            .Select(group => new Bar(group.Key.AddHours(2), group.Max(candle => candle.High),
+        if (frameHours is not (1 or 2 or 4))
+            throw new ArgumentOutOfRangeException(nameof(frameHours));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stopAtrMultiple);
+
+        var bars = candles.GroupBy(candle => candle.OpenTimeUtc.Date.AddHours(candle.OpenTimeUtc.Hour / frameHours * frameHours))
+            .Where(group => group.Count() == frameHours * (group.First().Interval == "1h" ? 1 : 60))
+            .Select(group => new Bar(group.Key.AddHours(frameHours), group.Max(candle => candle.High),
                 group.Min(candle => candle.Low), group.Last().Close))
             .ToArray();
 
@@ -45,7 +50,7 @@ public static class NarrowRangeBreakout
             PositionSide? side = fast > slow && bar.Close > previous.High + BreakoutBuffer * atr ? PositionSide.Long
                 : fast < slow && bar.Close < previous.Low - BreakoutBuffer * atr ? PositionSide.Short : null;
             if (side is { } direction)
-                yield return new(bar.End, direction, StopAtrMultiple * atr);
+                yield return new(bar.End, direction, stopAtrMultiple * atr);
         }
 
     }

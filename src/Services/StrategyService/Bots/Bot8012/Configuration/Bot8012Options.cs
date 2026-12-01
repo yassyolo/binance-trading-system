@@ -34,5 +34,17 @@ public sealed class Bot8012Options : IBinanceTradingConfiguration, ITpOnlyGridBo
     
     public bool EnableCompressionDemo { get; set; }
 
+    public bool EnableCompressionProduction { get; set; }
+
+    public decimal CompressionStopAtrMultiple { get; set; } = 2m;
+
+    public decimal CompressionProductionRiskUsdc { get; set; } = 0.50m;
+
+    public decimal CompressionMaximumBreakoutAtr { get; set; }
+
+    public decimal CompressionMaximumSpreadBasisPoints { get; set; }
+
+    public bool CompressionEnableFastTrailing { get; set; }
+
     public Bot8012SignalRules SignalRules { get; set; } = new(); 
 }

@@ -10,7 +10,10 @@ public sealed class Bot8013BacktestEngine(TpOnlyGridBacktestEngine tpOnlyGridEng
     {
         BitcoinBacktestMarket.Validate(candles, options.Symbol);
         if (string.Equals(options.EntryMode, Bot8013BacktestOptions.NarrowRangeMode, StringComparison.OrdinalIgnoreCase))
-            return SinglePositionTrailingBacktest.Run(candles, options, Bot8013NarrowRange.FindEntries, ct);
+            return SinglePositionTrailingBacktest.Run(candles, options,
+                (history, token) => Bot8013NarrowRange.FindEntries(history, options, token), ct,
+                initialRiskBudget: options.NarrowRangeInitialRiskUsdc,
+                minimumNotional: options.NarrowRangeMinimumNotional);
         if (!string.Equals(options.EntryMode, Bot8013BacktestOptions.GridMode, StringComparison.OrdinalIgnoreCase))
             throw new ArgumentException("Unsupported BOT8013 entry mode.", nameof(options));
 

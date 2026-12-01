@@ -32,6 +32,15 @@ public sealed class Bot8012OptionsValidator : IValidateOptions <Bot8012Options>
         
         if(x.CooldownSeconds <0)
             e.Add("CooldownSeconds cannot be negative.");
+
+        if (x.CompressionStopAtrMultiple <= 0m)
+            e.Add("CompressionStopAtrMultiple must be positive.");
+
+        if (x.CompressionProductionRiskUsdc <= 0m)
+            e.Add("CompressionProductionRiskUsdc must be positive.");
+
+        if (x.CompressionMaximumBreakoutAtr < 0m || x.CompressionMaximumSpreadBasisPoints < 0m)
+            e.Add("Compression breakout and spread limits cannot be negative.");
         
         return e.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(e);
     } 

@@ -10,10 +10,11 @@ public static class CompressionBreakout
     public static readonly TimeSpan Cooldown = TimeSpan.FromHours(2);
     public static readonly TimeSpan MaximumHold = TimeSpan.FromDays(7);
     private const int BreakoutHours = 12;
-    private const decimal StopAtrMultiple = 4m;
+    public const decimal DefaultStopAtrMultiple = 4m;
 
-    public static IEnumerable<Entry> Find(IReadOnlyList<Hour> hours, CancellationToken ct)
+    public static IEnumerable<Entry> Find(IReadOnlyList<Hour> hours, CancellationToken ct, decimal stopAtrMultiple = DefaultStopAtrMultiple)
     {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(stopAtrMultiple);
         if (hours.Count <= WarmupHours)
             yield break;
 
@@ -42,15 +43,18 @@ public static class CompressionBreakout
                 continue;
 
             var prior = hours.Skip(i - BreakoutHours).Take(BreakoutHours).ToArray();
-            PositionSide? side = fast > slow && hour.Close > prior.Max(h => h.High) ? PositionSide.Long
-                : fast < slow && hour.Close < prior.Min(h => h.Low) ? PositionSide.Short
+            var upper = prior.Max(h => h.High);
+            var lower = prior.Min(h => h.Low);
+            PositionSide? side = fast > slow && hour.Close > upper ? PositionSide.Long
+                : fast < slow && hour.Close < lower ? PositionSide.Short
                 : null;
             if (side is { } direction)
-                yield return new(hour.End, direction, atr * StopAtrMultiple);
+                yield return new(hour.End, direction, atr * stopAtrMultiple,
+                    direction == PositionSide.Long ? upper : lower, atr);
         }
 
     }
 
     public sealed record Hour(DateTime End, decimal High, decimal Low, decimal Close);
-    public sealed record Entry(DateTime End, PositionSide Side, decimal StopDistance);
+    public sealed record Entry(DateTime End, PositionSide Side, decimal StopDistance, decimal BreakoutPrice, decimal Atr);
 }

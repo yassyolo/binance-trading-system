@@ -41,4 +41,13 @@ public sealed record Bot8013BacktestOptions : ITpOnlyGridBacktestOptions
     public decimal TickSize{ get; init; } = .1m;
     
     public bool ForceCloseAtEnd{ get; init; } = true;
+
+    public int NarrowRangeFrameHours { get; init; } = 2;
+
+    public decimal NarrowRangeStopAtrMultiple { get; init; } =
+        TradingSystem.Strategies.NarrowRange.NarrowRangeBreakout.DefaultStopAtrMultiple;
+
+    public decimal? NarrowRangeInitialRiskUsdc { get; init; }
+
+    public decimal NarrowRangeMinimumNotional { get; init; }
 }

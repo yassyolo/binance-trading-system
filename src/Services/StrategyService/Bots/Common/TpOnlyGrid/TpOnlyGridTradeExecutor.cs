@@ -20,7 +20,7 @@ public abstract class TpOnlyGridTradeExecutor<TOptions>(
 {
     public string BotName => options.BotName;
 
-    public async Task<TradeExecutionResult> OpenAsync(
+    public virtual async Task<TradeExecutionResult> OpenAsync(
         string symbol,
         PositionSide side,
         string? source,

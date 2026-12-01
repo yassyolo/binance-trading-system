@@ -20,7 +20,8 @@ internal static class SinglePositionTrailingBacktest
         decimal? rewardMultiple = null,
         TimeSpan? maximumHold = null,
         decimal? budgetCostRate = null,
-        IReadOnlyDictionary<DateTime, decimal>? fundingRates = null)
+        IReadOnlyDictionary<DateTime, decimal>? fundingRates = null,
+        bool fastTrailing = false)
         where TOptions : ITpOnlyGridBacktestOptions
     {
         if (initialRiskBudget is <= 0)
@@ -71,6 +72,8 @@ internal static class SinglePositionTrailingBacktest
                     : candle.OpenTimeUtc < availableAt ? "EXIT_COOLDOWN"
                     : quantity <= 0 || quantity * candle.Open < minimumNotional ? "ORDER_BELOW_EXCHANGE_MINIMUM"
                     : entry * quantity / options.Leverage + fee > balance ? "INSUFFICIENT_FREE_MARGIN"
+                    : candidate.MaximumBreakoutExtension is { } extension && candidate.BreakoutPrice is { } breakout
+                        && Direction(signal.Side) * (entry - breakout) > extension ? "BREAKOUT_ENTRY_TOO_LATE"
                     : null;
 
                 if (reason is null)
@@ -125,7 +128,9 @@ internal static class SinglePositionTrailingBacktest
                         PartialTakeProfitReached = false
                     });
                 }
-                else if (!rewardMultiple.HasValue && candle.OpenTimeUtc.Minute == 59)
+                else if (!rewardMultiple.HasValue && (candle.OpenTimeUtc.Minute == 59
+                    || (fastTrailing && (candle.OpenTimeUtc.Minute + 1) % 15 == 0
+                        && side * (candle.Close - open.Entry) >= 1.5m * open.Distance)))
                 {
                     // The revised stop becomes effective on the next minute.
                     var revised = candle.Close - side * open.Distance;
@@ -154,6 +159,7 @@ internal static class SinglePositionTrailingBacktest
 
     private static int Direction(TradeSide side) => side == TradeSide.Long ? 1 : -1;
 
-    internal sealed record Entry(HistoricalBotSignal Signal, decimal Distance, string Reason);
+    internal sealed record Entry(HistoricalBotSignal Signal, decimal Distance, string Reason,
+        decimal? BreakoutPrice = null, decimal? MaximumBreakoutExtension = null);
     private sealed record Position(string Id, TradeSide Side, DateTime OpenedAt, decimal Entry, decimal EntryFee, decimal Distance, decimal Stop, decimal Quantity, decimal Funding = 0);
 }

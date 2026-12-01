@@ -31,9 +31,26 @@ const tpOnlyGridParameters: ParameterSuggestion[] = [
 export function backtestParameterSuggestions(botName: string): ParameterSuggestion[] {
   switch (botName.trim().toUpperCase()) {
     case 'BOT8012':
-      return [...tpOnlyGridParameters, { name: 'StopLossDistance' }, { name: 'MinimumAdx' }, { name: 'EntryMode', defaultValue: 'VolatilityCompression' }]
+      return [
+        { name: 'EntryMode', defaultValue: 'VolatilityCompression' },
+        { name: 'CompressionStopAtrMultiple', defaultValue: '2' },
+        { name: 'CompressionInitialRiskUsdc', defaultValue: '0.50' },
+        { name: 'CompressionMinimumNotional', defaultValue: '50' },
+        { name: 'CompressionMaximumBreakoutAtr' },
+        { name: 'CompressionEnableFastTrailing' },
+        ...tpOnlyGridParameters,
+        { name: 'StopLossDistance' },
+        { name: 'MinimumAdx' },
+      ]
     case 'BOT8013':
-      return [{ name: 'EntryMode', defaultValue: 'NarrowRange' }, ...tpOnlyGridParameters]
+      return [
+        { name: 'EntryMode', defaultValue: 'NarrowRange' },
+        { name: 'NarrowRangeFrameHours', defaultValue: '1' },
+        { name: 'NarrowRangeStopAtrMultiple', defaultValue: '1.5' },
+        { name: 'NarrowRangeInitialRiskUsdc', defaultValue: '0.50' },
+        { name: 'NarrowRangeMinimumNotional', defaultValue: '50' },
+        ...tpOnlyGridParameters,
+      ]
     case 'BOT8014':
       return [{ name: 'EntryMode', defaultValue: 'BollingerAdx' }, { name: 'MaxInitialRiskUsdc', defaultValue: '5' }, ...tpOnlyGridParameters]
     default:

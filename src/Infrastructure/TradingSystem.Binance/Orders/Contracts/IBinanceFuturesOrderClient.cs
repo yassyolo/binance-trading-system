@@ -64,5 +64,7 @@ public interface IBinanceFuturesOrderClient
 
     Task<decimal> GetMarkPriceAsync(string symbol, CancellationToken ct);
 
+    Task<(decimal Bid, decimal Ask)> GetBestBidAskAsync(string symbol, CancellationToken ct);
+
     Task<IReadOnlyCollection<BinanceTradeFill>> GetTradeFillsForOrderAsync(string symbol, string orderId, CancellationToken ct);
 }

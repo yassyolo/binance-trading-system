@@ -461,6 +461,13 @@ public sealed class BinanceFuturesOrderClient : IBinanceFuturesOrderClient
         return NumberValue(document.RootElement, "markPrice");
     }
 
+    public async Task<(decimal Bid, decimal Ask)> GetBestBidAskAsync(string symbol, CancellationToken ct)
+    {
+        using var document = JsonDocument.Parse(await SendUnsignedAsync(
+            "fapi/v1/ticker/bookTicker", new() { ["symbol"] = NormalizeSymbol(symbol) }, ct));
+        return (NumberValue(document.RootElement, "bidPrice"), NumberValue(document.RootElement, "askPrice"));
+    }
+
     public async Task<IReadOnlyCollection<BinanceTradeFill>> GetTradeFillsForOrderAsync(string symbol, string orderId, CancellationToken ct)
     {
         using var document = JsonDocument.Parse(

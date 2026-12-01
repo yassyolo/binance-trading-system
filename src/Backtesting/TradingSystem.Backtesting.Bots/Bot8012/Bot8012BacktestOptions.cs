@@ -46,5 +46,16 @@ public sealed record Bot8012BacktestOptions : ITpOnlyGridBacktestOptions
 
     public decimal MinimumAdx { get; init; }
 
+    public decimal CompressionStopAtrMultiple { get; init; } =
+        TradingSystem.Strategies.VolatilityCompression.CompressionBreakout.DefaultStopAtrMultiple;
+
+    public decimal? CompressionInitialRiskUsdc { get; init; }
+
+    public decimal CompressionMinimumNotional { get; init; }
+
+    public decimal CompressionMaximumBreakoutAtr { get; init; }
+
+    public bool CompressionEnableFastTrailing { get; init; }
+
     public bool ForceCloseAtEnd { get; init; } = true;
 }
